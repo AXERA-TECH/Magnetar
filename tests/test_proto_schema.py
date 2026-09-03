@@ -1,4 +1,4 @@
-"""proto_schema 字段级校验测试（本地 proto 缓存，不依赖 docker）。"""
+"""proto_schema 字段级校验测试（本地 proto 缓存，不依赖 Pulsar2 执行）。"""
 import sys
 import unittest
 from pathlib import Path
@@ -20,8 +20,8 @@ def _schema():
 
 def _good_config():
     return {
-        "input": "/workspace/export/model.onnx",
-        "output_dir": "/workspace/compile",
+        "input": "<TASK_DIR>/export/model.onnx",
+        "output_dir": "<TASK_DIR>/compile",
         "output_name": "model.axmodel",
         "model_type": "ONNX",
         "target_hardware": "AX650",
@@ -31,7 +31,7 @@ def _good_config():
         "quant": {
             "input_configs": [{
                 "tensor_name": "input",
-                "calibration_dataset": "/workspace/export/calib_data/input.tar.gz",
+                "calibration_dataset": "<TASK_DIR>/export/calib_data/input.tar.gz",
                 "calibration_format": "Numpy",
                 "calibration_size": 8,
             }],

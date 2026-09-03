@@ -24,7 +24,7 @@
 | 本次实际踩到的失败 dump | ~14k tokens（license 失败那次） | 同场景 ≈1k tokens | ~13k tokens |
 
 教训：**纯按行数截断不够**——compile.log 尾部是精度分析大表，400 行仍有 32k chars。
-现已改为“行数 400 + 字符 4000”双上限（`magnetar/docker_util.py::run`），完整日志只落盘。
+现已改为“行数 400 + 字符 4000”双上限（`magnetar/proc_util.py::run`），完整日志只落盘。
 
 ### 2. 工作流文档按需读取（workflows 拆分）
 
@@ -54,5 +54,6 @@
 
 ## 附：本次顺带修复
 
-- `docker_pulsar2` 启动时把镜像内 `/root/*.v2c` 装入 `/root/.hasplm/installed/32434/`，
+- Pulsar2 独立包执行前由 `magnetar.pulsar2_util._ensure_package_license` 把包内
+  `install/*.v2c` 装入 `~/.hasplm/installed/32434/`，
   修复 Sentinel `H0007` license 失败（见 `issues/013`）。

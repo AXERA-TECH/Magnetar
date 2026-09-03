@@ -1,10 +1,14 @@
-"""TOOLCHAIN: 验证 Pulsar2 后端（独立包优先/docker 兜底）+ 准备公共 BSP/交叉工具链。"""
+"""TOOLCHAIN: 自动获取/验证 Pulsar2 独立包（不用 Docker）+ 准备公共 BSP/交叉工具链。"""
 import json
 from pathlib import Path
 
 
 def run(cfg: dict | None = None, task_dir: str | Path | None = None) -> str:
-    from magnetar.docker_util import extract_pulsar2_proto, parse_backend, resolve_backend
+    from magnetar.pulsar2_util import (
+        extract_pulsar2_proto,
+        parse_backend,
+        resolve_backend,
+    )
     backend = resolve_backend(cfg)
     kind, name = parse_backend(backend)
     print(f"[TOOLCHAIN] Pulsar2 backend: {kind} ({name})")

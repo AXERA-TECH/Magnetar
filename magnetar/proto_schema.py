@@ -1,7 +1,7 @@
 """Pulsar2 编译配置 schema——字段级校验的权威来源。
 
-数据来源只取 Pulsar2 镜像内的 ``build_config.proto`` / ``common.proto``
-（客户侧工具链产物，已由 ``magnetar.docker_util.extract_pulsar2_proto``
+数据来源只取 Pulsar2 独立包内的 ``build_config.proto`` / ``common.proto``
+（客户侧工具链产物，已由 ``magnetar.pulsar2_util.extract_pulsar2_proto``
 缓存到本地），不依赖也不复制工具链内部源码。
 
 用法::
@@ -209,8 +209,8 @@ def _parse_proto_text(text: str, schema: Schema) -> None:
 
 
 def load_schema(handle: str) -> Schema:
-    """加载指定 Pulsar2 后端的 schema（pkg:<home> / img:<image>，裸字符串按镜像兼容）。"""
-    from magnetar.docker_util import extract_pulsar2_proto
+    """加载指定 Pulsar2 独立包的 schema（pkg:<home>，裸字符串按目录兼容）。"""
+    from magnetar.pulsar2_util import extract_pulsar2_proto
 
     files = extract_pulsar2_proto(handle)
     return parse_proto_files([files["common.proto"], files["build_config.proto"]])

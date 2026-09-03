@@ -96,12 +96,17 @@ PUBLISH 目标/仓库/凭据。
   不再人肉找 ax_engine 头文件/库；SDK/runtime 下载地址按芯片解析自 ax-pipeline
   `build_common.sh`（`MSP_URL_DEFAULT` / `TOOLCHAIN_URL_DEFAULT`，比 ModelScope
   全量 SDK 快，`CXX_BSP_URL` 可覆盖）
+- Pulsar2 工具链只使用官方独立安装包（**强制不用 Docker**）：`PULSAR2_HOME`
+  未设置时 TOOLCHAIN 自动从 ModelScope（优先）/ HF（hf-mirror）的
+  `AXERA-TECH/Pulsar2` 获取**最新发布版** `*_package.tar.gz` 并解压到
+  `~/.cache/magnetar/pulsar2/<版本>/`（解压即完整运行环境）；`PULSAR2_VERSION` /
+  `PULSAR2_PACKAGE=lite|full` / `PULSAR2_URL` 可覆盖默认
 - 全部可通过 `.magnetarrc` 或环境变量覆盖（置空即禁用镜像）
 
 ## 常用输入（yaml inputs 段，环境变量可覆盖）
 
 SOURCE、TARGET_HARDWARE、MODEL_NAME、TASK_DIR、HF_TOKEN、HF_ENDPOINT、
-GH_PROXY、PIP_INDEX_URL、PULSAR2_IMAGE、PULSAR2_BIN、PULSAR2_HF_REPO、BOARD、BOARD_PASSWORD、
+GH_PROXY、PIP_INDEX_URL、PULSAR2_HOME、PULSAR2_VERSION、PULSAR2_PACKAGE、PULSAR2_SOURCE、BOARD、BOARD_PASSWORD、
 AUTO_APPROVE、MODE、AX_LLM_REPO、AX_LLM_BRANCH、AX_LLM_BUILD_REPO、
 LLM_MAX_CONTEXT、LLM_PREFILL_LEN、LLM_PREFILL_STEP_SIZE、LLM_WEIGHT_TYPE、
 LLM_HIDDEN_STATE_TYPE。

@@ -81,11 +81,22 @@ def assemble(task_dir: Path, metrics: dict, pulsar_image: str,
             _copy_if_exists(f, mc / f.name)
 
     (mc / "compile_pulsar2.sh").write_text(
-        "#!/usr/bin/env bash\nset -euo pipefail\npulsar2 build --config pulsar2_config.json\n",
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        "# Pulsar2 独立包（ModelScope/HF AXERA-TECH/Pulsar2 最新 *_package.tar.gz，"
+        "解压即完整运行环境，非 Docker）\n"
+        "if [[ -n \"${PULSAR2_HOME:-}\" ]]; then\n"
+        "  export PATH=\"${PULSAR2_HOME}/bin:${PATH}\"\n"
+        "fi\n"
+        "if ! command -v pulsar2 >/dev/null 2>&1; then\n"
+        "  echo '未找到 pulsar2：请下载解压 *_package.tar.gz 并 export PULSAR2_HOME=<目录>' >&2\n"
+        "  exit 1\n"
+        "fi\n"
+        "pulsar2 build --config pulsar2_config.json\n",
         encoding="utf-8")
     os.chmod(mc / "compile_pulsar2.sh", 0o755)
     (mc / "README.md").write_text(
-        f"# Model Convert\n\n原始编译使用 Docker 镜像 `{pulsar_image}`。\n", encoding="utf-8")
+        f"# Model Convert\n\n{_pulsar2_note(pulsar_image)}\n", encoding="utf-8")
 
     # ---- reports ----
     reports = pkg / "reports"
@@ -185,6 +196,21 @@ def self_test(pkg: Path, model_name: str = "model", *,
 def _copy_if_exists(src: Path, dst: Path):
     if src.exists():
         shutil.copy2(src, dst)
+
+
+def _pulsar2_note(pulsar_image: str) -> str:
+    """交付包中描述原始编译后端（Pulsar2 独立包，非 Docker）。"""
+    from magnetar.pulsar2_util import package_label
+    try:
+        label = package_label(pulsar_image)
+    except Exception:
+        label = str(pulsar_image)
+    return (
+        f"本模型由 Pulsar2 独立包 `{label}` 编译。Pulsar2 独立包来自 "
+        "ModelScope/HuggingFace 的 `AXERA-TECH/Pulsar2` 仓库（最新发布版 "
+        "`*_package.tar.gz`，解压后即为完整运行环境，**不使用 Docker**）；"
+        "复现编译前下载解压后设置 `export PULSAR2_HOME=<解压目录>` 即可。"
+    )
 
 
 def _write_setup_sh(pkg: Path, has_py: bool, has_cpp: bool):
@@ -331,8 +357,8 @@ def _write_readme(pkg: Path, model_name: str, metrics: dict, pulsar_image: str,
         "```",
         "",
         f"**Q: 想自己重新编译？**",
-        f"A: 进入 `model_convert/`，确保 Pulsar2 可用后运行 `bash compile_pulsar2.sh`。",
-        f"   原始编译使用 Docker 镜像 `{pulsar_image}`。",
+        f"A: 进入 `model_convert/`，确保 Pulsar2 独立包可用后运行 `bash compile_pulsar2.sh`。",
+        f"   {_pulsar2_note(pulsar_image)}",
     ])
 
     (pkg / "README.md").write_text("\n".join(parts) + "\n", encoding="utf-8")

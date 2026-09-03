@@ -13,7 +13,7 @@ description: Hidden stage for magnetar. Compare ONNX outputs with AXMODEL simula
 1. 计算 ONNX 参考输出
 2. **有板必上板**：BOARD 已配置直接用；未配置时先 `magnetar.board_util.select_board(TARGET_HARDWARE, BOARD_PASSWORD)` 找空闲板
 3. **上板**：先 `ensure_remote_infer(board)` 确保 ax-remote-infer 已装（18500 通就跳过，未装自动静默安装），再上传模型，`/opt/bin/ax_run_model` 直接跑（秒级），下载结果与 ONNX 对比
-4. **仅当找不到板或板端失败**：回退 `pulsar2 run` Docker 仿真（分钟级）
+4. **仅当找不到板或板端失败**：回退 `pulsar2 run` 本地仿真（独立包，分钟级）
 
 输入/输出格式（bin 命名、input_list、reshape）一律用 `magnetar/io_format.py`，规范见 `docs/input-format-cheatsheet.md`。
 

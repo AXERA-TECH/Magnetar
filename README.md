@@ -6,14 +6,19 @@
 
 ## 快速开始
 
-**环境**：Linux x86_64，Python 3.10+，Git，Docker，CMake 3.15+。
+**环境**：Linux x86_64，Python 3.10+，Git，CMake 3.15+（不需要 Docker）。
 
 ```bash
 git clone https://github.com/AXERA-TECH/Magnetar.git
 cd Magnetar
 ./setup.sh                           # 检查环境依赖
-./scripts/install_pulsar2.sh         # Pulsar2 Docker 镜像 (~3 GB)
+./scripts/install_pulsar2.sh         # 安装 Pulsar2 独立包（自动获取最新 *_package.tar.gz，~0.9 GB）
 ```
+
+Pulsar2 固定使用官方**独立安装包**（`ax_pulsar2_*_package.tar.gz`，解压后即完整运行
+环境），不再使用 Docker：未安装时 TOOLCHAIN 阶段会自动从
+[ModelScope](https://modelscope.cn/models/AXERA-TECH/Pulsar2)（优先）或
+[HuggingFace](https://hf-mirror.com/AXERA-TECH/Pulsar2) 拉取最新发布版。
 
 ### 通过 AI Agent 使用
 

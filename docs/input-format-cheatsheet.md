@@ -35,7 +35,7 @@
     "input_configs": [
       {
         "tensor_name": "<ONNX 输入名>",
-        "calibration_dataset": "/workspace/export/calib_data/<输入名>.tar.gz",
+        "calibration_dataset": "<TASK_DIR>/export/calib_data/<输入名>.tar.gz",
         "calibration_format": "Numpy",
         "calibration_size": 30,
         "calibration_mean": [],
@@ -69,7 +69,7 @@
     "input_configs": [
       {
         "tensor_name": "input",
-        "calibration_dataset": "/workspace/export/calib_data/input.tar",
+        "calibration_dataset": "<TASK_DIR>/export/calib_data/input.tar",
         "calibration_format": "Image",
         "calibration_size": 32,
         "calibration_mean": [
@@ -112,13 +112,13 @@
     "input_configs": [
       {
         "tensor_name": "z_p",
-        "calibration_dataset": "/workspace/.../z_p.tar.gz",
+        "calibration_dataset": "<TASK_DIR>/export/calib_data/z_p.tar.gz",
         "calibration_format": "Numpy",
         "calibration_size": 8
       },
       {
         "tensor_name": "mask",
-        "calibration_dataset": "/workspace/.../mask.tar.gz",
+        "calibration_dataset": "<TASK_DIR>/export/calib_data/mask.tar.gz",
         "calibration_format": "Numpy",
         "calibration_size": 8
       }
@@ -141,7 +141,7 @@
     "input_configs": [
       {
         "tensor_name": "<ONNX 输入名>",
-        "calibration_dataset": "/workspace/.../xxx.tar.gz",
+        "calibration_dataset": "<TASK_DIR>/export/calib_data/xxx.tar.gz",
         "calibration_format": "Numpy",
         "calibration_size": 16
       }
@@ -153,8 +153,8 @@
 ## 2. pulsar2 run 仿真（SIMULATE 回退路径）
 
 ```bash
-pulsar2 run --model /workspace/compile/model.axmodel \
-  --input_dir /workspace/simulate/input --output_dir /workspace/simulate/output
+pulsar2 run --model <TASK_DIR>/compile/model.axmodel \
+  --input_dir <TASK_DIR>/simulate/input --output_dir <TASK_DIR>/simulate/output
 ```
 
 - 输入：`simulate/input/{输入tensor名}.bin`（float32 raw）——**文件名必须与 tensor 名一致**

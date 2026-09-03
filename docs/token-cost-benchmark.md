@@ -13,7 +13,7 @@
 | 内存 | 503 GB |
 | 磁盘 | /data 约 17 TB 可用 |
 | GPU | 无 |
-| 编译环境 | Docker + Pulsar2 7.0 |
+| 编译环境 | Pulsar2 7.0（独立包，非 Docker） |
 | Agent | codex-cli 0.142.2（`codex exec`，独立会话）|
 | 会话模型 | deepseek-v4-flash（api.deepseek.com，Responses API，reasoning=high）|
 

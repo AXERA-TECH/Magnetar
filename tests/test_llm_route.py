@@ -80,8 +80,8 @@ def test_classify_no_signals():
 
 def test_build_llm_command():
     cmd = build_llm_command(
-        "/workspace/origin/qwen3-0.6B",
-        "/workspace/compile/llm_out",
+        "/task/origin/qwen3-0.6B",
+        "/task/compile/llm_out",
         "AX650",
         max_context=1024,
         prefill_len=512,

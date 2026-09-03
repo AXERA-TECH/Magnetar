@@ -208,7 +208,7 @@ def build_llm_command(input_rel: str, output_rel: str, chip: str,
                       prompt: str | None = None,
                       model_config: str | None = None,
                       model_type: str | None = None) -> str:
-    """生成可复现的 llm_build2 命令（/workspace 相对路径，供 Docker 内执行）。"""
+    """生成可复现的 llm_build2 命令（任务目录内路径，独立包执行）。"""
     args = [
         "FLOAT_MATMUL_USE_CONV_EU=1",
         "pulsar2", "llm_build2",
@@ -238,18 +238,16 @@ def build_llm_command(input_rel: str, output_rel: str, chip: str,
 
 def _run_pulsar2(backend: str, workspace: str, command: str, timeout: int,
                  log_file: Path):
-    from magnetar.docker_util import run_pulsar2
+    from magnetar.pulsar2_util import run_pulsar2
     return run_pulsar2(backend, workspace, command, timeout=timeout,
                        log_file=log_file, max_tail=400)
 
 
 def _reproducible_cmd(backend: str, cmd: str) -> str:
-    """生成可复现的 llm_build2 命令片段（docker/独立包按后端区分）。"""
-    from magnetar.docker_util import parse_backend
+    """生成可复现的 llm_build2 命令片段（Pulsar2 独立包）。"""
+    from magnetar.pulsar2_util import parse_backend
 
-    kind, name = parse_backend(backend)
-    if kind == "docker":
-        return f"docker run --rm -v \"$PWD\":/workspace {name} -lc '{cmd}'"
+    _, name = parse_backend(backend)
     parts = cmd.split()
     i = 0
     while i < len(parts) and "=" in parts[i] and not parts[i].startswith("--"):
@@ -378,7 +376,7 @@ def llm_build(task_dir: Path, input_path: Path, chip: str = "AX650",
     同时产出 export/model_meta.json（LLM 版）、compile/compile_report.md、
     export/llm_build.sh（可复现脚本）。
     """
-    from magnetar.docker_util import parse_backend, resolve_backend
+    from magnetar.pulsar2_util import parse_backend, resolve_backend
     from magnetar.stages.state import mark_stage
 
     task_dir = Path(task_dir)
@@ -394,8 +392,8 @@ def llm_build(task_dir: Path, input_path: Path, chip: str = "AX650",
     output_rel = "compile/llm_out"
 
     backend = pulsar_image or resolve_backend()
-    kind, _ = parse_backend(backend)
-    mount_root = "/workspace" if kind == "docker" else str(task_dir.resolve())
+    parse_backend(backend)  # 校验句柄：拒绝 img:/Docker 残留
+    mount_root = str(task_dir.resolve())
     cmd = build_llm_command(
         f"{mount_root}/{input_rel}", f"{mount_root}/{output_rel}", chip,
         max_context=max_context, prefill_len=prefill_len,

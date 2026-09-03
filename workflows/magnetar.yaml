@@ -19,7 +19,9 @@ workflow:
       - 'LLM/自回归模型路由：Pulsar2 llm_build2（直接编译 HuggingFace 权重为逐层
         axmodel）+ AXERA-TECH/ax-llm（axllm 分支）板端运行/服务；通用模型仍走
         ONNX -> pulsar2 build 路径'
-      - Pulsar2 Docker image fallback from https://hf-mirror.com/AXERA-TECH/Pulsar2/tree/main
+      - 'Pulsar2 只使用官方独立安装包（强制非 Docker）：未配置 PULSAR2_HOME 时自动从
+        ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 获取最新发布版
+        *_package.tar.gz 并解压运行（解压即完整运行环境）'
       - HF-hosted artifacts (model weights / Pulsar2) must first check ModelScope; BSP/runtime 地址按芯片解析自 build_common.sh
         (modelscope_available) and fall back to hf-mirror only when absent
       - 'HF large-file downloads use hf-mirror hfd: scripts/download_hf.sh
@@ -102,8 +104,10 @@ workflow:
       - package/run.sh
     assumptions:
     - The Arm URL supplied by the user is the C++ cross-compilation toolchain source, not a Pulsar2 distribution.
-    - Pulsar2 is provided by the user environment, a local binary, a user-specified Docker image/package, or the HuggingFace
-      AXERA-TECH/Pulsar2 Docker image fallback through hf-mirror.
+    - 'Pulsar2 由独立安装包提供（ax_pulsar2_*_package.tar.gz，解压即完整运行环境）：
+      用户 PULSAR2_HOME / 本地缓存 ~/.cache/magnetar/pulsar2/<版本>/，或自动从
+      ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 拉取最新发布版。
+      不使用 Docker，不存在 Docker 兜底路径。'
     - uv is required for every task virtual environment; missing uv blocks the workflow instead of falling back to venv, virtualenv,
       or conda.
     - 'ax-llm 官方支持 AX650A/AX650N（SDK >= 3.6.2）与 AX630C（SDK >= 3.0.0）；
@@ -143,7 +147,6 @@ workflow:
     skill_path: .codex/skills/magnetar/hidden/toolchain/SKILL.md
     permissions:
     - filesystem
-    - docker
     - network
     required: true
   - id: cxx_toolchain
@@ -225,24 +228,30 @@ workflow:
     source: environment
     validation:
     - required for all Python virtual environments
-  - id: PULSAR2_IMAGE
-    type: text
-    required: false
-    source: user
-    validation:
-    - Docker image name or local package reference
-  - id: PULSAR2_BIN
+  - id: PULSAR2_HOME
     type: file
     required: false
     source: user
     validation:
-    - executable Pulsar2 binary path
-  - id: PULSAR2_HF_REPO
-    type: url
+    - 已解压的 Pulsar2 独立包目录（含 bin/pulsar2；缺省时 TOOLCHAIN 自动获取最新 *_package.tar.gz）
+  - id: PULSAR2_VERSION
+    type: text
     required: false
-    source: external
+    source: user
     validation:
-    - defaults to https://hf-mirror.com/AXERA-TECH/Pulsar2/tree/main when local Pulsar2 is unavailable
+    - 固定 Pulsar2 版本目录（如 7.0-patch1；留空自动选最新发布版）
+  - id: PULSAR2_PACKAGE
+    type: text
+    required: false
+    source: user
+    validation:
+    - lite（默认，无 GPU 依赖）| full（含 GPU 依赖）
+  - id: PULSAR2_SOURCE
+    type: text
+    required: false
+    source: user
+    validation:
+    - auto（默认，ModelScope 优先、hf-mirror 兜底）| modelscope | hf
   - id: AX_LLM_REPO
     type: url
     required: false
@@ -486,8 +495,10 @@ workflow:
     - TARGET_HARDWARE
     - AUTO_APPROVE
     - MODE
-    - PULSAR2_IMAGE
-    - PULSAR2_BIN
+    - PULSAR2_HOME
+    - PULSAR2_VERSION
+    - PULSAR2_PACKAGE
+    - PULSAR2_SOURCE
     outputs:
     - requirements_ready
     timeout_seconds: null
@@ -644,9 +655,10 @@ workflow:
     - stage_review_export
     parallel_group: null
     inputs:
-    - PULSAR2_IMAGE
-    - PULSAR2_BIN
-    - PULSAR2_HF_REPO
+    - PULSAR2_HOME
+    - PULSAR2_VERSION
+    - PULSAR2_PACKAGE
+    - PULSAR2_SOURCE
     - TASK_DIR
     - TARGET_HARDWARE
     - CXX_BSP_URL
@@ -657,12 +669,12 @@ workflow:
     - pulsar2_command
     - cxx_toolchain_file
     - ax_runtime_root
-    timeout_seconds: 1200
+    timeout_seconds: 1800
     retry:
       max_attempts: 1
       retry_on:
       - download_failed
-      - docker_pull_failed
+      - pulsar2_fetch_failed
       backoff: fixed
     on_failure:
       action: ask_user
@@ -1026,11 +1038,12 @@ workflow:
     depends_on:
     - toolchain
     pass_when:
-    - PULSAR2_BIN works or PULSAR2_IMAGE works or pulsar2 is on PATH or HuggingFace AXERA-TECH/Pulsar2 image is available
-      through hf-mirror
+    - 'PULSAR2_HOME 命中，或 ~/.cache/magnetar/pulsar2/<版本>/ 有可用独立包，
+      或已自动获取 ModelScope/HF AXERA-TECH/Pulsar2 最新发布版 *_package.tar.gz
+      （强制非 Docker，无 Docker 兜底）'
     - 'route=llm 时额外要求 pulsar2 llm_build2 可用（Pulsar2 >= 6.0）'
     fail_when:
-    - no local, user-provided, or HuggingFace Pulsar2 runtime is available through hf-mirror
+    - no local Pulsar2 standalone package and ModelScope/HF download/extract failed
     - 'route=llm 但当前 Pulsar2 无 llm_build2 子命令'
     on_pass: proceed to compile
     on_fail: block and request Pulsar2 source

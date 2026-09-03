@@ -19,19 +19,6 @@ check_dep() {
     fi
 }
 
-check_docker() {
-    if command -v docker &>/dev/null && docker info &>/dev/null 2>&1; then
-        echo -e "  ${GREEN}✓${NC} docker ($(docker --version | cut -d' ' -f3 | tr -d ','))"
-        return 0
-    elif command -v docker &>/dev/null; then
-        echo -e "  ${YELLOW}⚠${NC} docker 已安装但未运行 — sudo systemctl start docker"
-        return 1
-    else
-        echo -e "  ${RED}✗${NC} docker — 未找到 安装: curl -fsSL https://get.docker.com | sh"
-        return 1
-    fi
-}
-
 usage() {
     cat <<'EOF'
 Usage: ./setup.sh [--copy|--link] [--force] [--opencode] [--local]
@@ -74,7 +61,6 @@ else
     DEPS_OK=1
 fi
 check_dep uv "python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ uv" || DEPS_OK=1
-check_docker || DEPS_OK=1
 check_dep cmake "apt install cmake" || DEPS_OK=1
 check_dep bash || DEPS_OK=1
 echo ""

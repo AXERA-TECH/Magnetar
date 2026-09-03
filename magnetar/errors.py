@@ -16,7 +16,7 @@ ERROR_CODES: dict[str, str] = {
     "network_transient": "网络瞬时故障",
     "partial_download": "下载不完整，需要重新下载",
     "download_failed": "下载失败",
-    "docker_pull_failed": "Pulsar2 Docker 镜像拉取失败",
+    "pulsar2_fetch_failed": "Pulsar2 独立包下载/解压失败",
     # 文件系统
     "filesystem_transient": "文件系统瞬时错误",
     # EXPORT

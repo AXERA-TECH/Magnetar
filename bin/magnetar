@@ -29,7 +29,7 @@ magnetar — AI 模型到 AX 芯片一键部署 CLI
   cleanup    检查/清理历史临时残留与板端过期租约（默认只报告，--force 才删）
   run        输出 Codex 启动提示，开始模型部署
   dry-run    预览模式：扫描模型、输出计划，不执行实际转换
-  install    安装 Pulsar2 Docker 编译环境
+  install    安装/更新 Pulsar2 独立包（ModelScope/HF 最新 *_package.tar.gz）
   help       显示本帮助
 
 示例:
@@ -80,12 +80,6 @@ cmd_check() {
     check_dep git || all_ok=1
     check_dep python3 "apt install python3" || all_ok=1
     check_dep uv "python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ uv" || all_ok=1
-    if command -v docker &>/dev/null && docker info &>/dev/null 2>&1; then
-        echo -e "  ${GREEN}✓${NC} docker ($(docker --version | cut -d' ' -f3 | tr -d ','))"
-    else
-        echo -e "  ${YELLOW}⚠${NC} docker 未运行 — Pulsar2 编译需要"
-        all_ok=1
-    fi
     check_dep cmake "apt install cmake" || all_ok=1
     echo ""
 
@@ -110,11 +104,13 @@ cmd_check() {
     echo ""
 
     echo -e "${CYAN}=== Pulsar2 ===${NC}"
-    local pulsar2_img="${PULSAR2_IMAGE:-pulsar2:6.0}"
-    if docker image inspect "$pulsar2_img" &>/dev/null 2>&1; then
-        echo -e "  ${GREEN}✓${NC} Pulsar2 Docker 镜像已加载 ($pulsar2_img)"
+    local pulsar2_home=""
+    pulsar2_home="$(cd "$REPO_ROOT" && PULSAR2_HOME="${PULSAR2_HOME:-}" python3 -m magnetar.pulsar2_util status 2>/dev/null | sed -n 's/^Pulsar2 独立包: //p' || true)"
+    if [[ -n "$pulsar2_home" ]]; then
+        echo -e "  ${GREEN}✓${NC} Pulsar2 独立包已安装: $pulsar2_home"
     else
-        echo -e "  ${YELLOW}⚠${NC} Pulsar2 未安装 — 运行 './magnetar install'"
+        echo -e "  ${YELLOW}⚠${NC} Pulsar2 独立包未安装 — 运行 './magnetar install'"
+        echo "    （将自动从 ModelScope/HF 获取最新 *_package.tar.gz，不使用 Docker）"
     fi
     echo ""
 
@@ -204,7 +200,7 @@ cmd_dry_run() {
     echo "  \$magnetar --dry-run"
     echo ""
     echo "这将扫描模型文件、检查环境依赖、输出执行计划，"
-    echo "但不会下载大文件（BSP SDK、Docker 镜像）也不会编译。"
+    echo "但不会下载大文件（Pulsar2 独立包、BSP SDK）也不会编译。"
     echo ""
 }
 

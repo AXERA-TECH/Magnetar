@@ -10,8 +10,10 @@
 - HF 大文件下载（hfd，hf-mirror 多线程工具）:
   `wget https://hf-mirror.com/hfd/hfd.sh`，封装脚本 `scripts/download_hf.sh`
   （缓存 `~/.cache/magnetar/hfd.sh`，`HF_ENDPOINT` 默认 hf-mirror，aria2c 优先）
-- Pulsar2 镜像 (ModelScope): https://modelscope.cn/models/AXERA-TECH/Pulsar2
-- Pulsar2 镜像: https://hf-mirror.com/AXERA-TECH/Pulsar2
+- Pulsar2 独立包仓库 (ModelScope，优先): https://modelscope.cn/models/AXERA-TECH/Pulsar2
+- Pulsar2 独立包仓库 (HF/hf-mirror 兜底): https://hf-mirror.com/AXERA-TECH/Pulsar2
+  （发布目录内含 `ax_pulsar2_<版本>[_lite]_package.tar.gz`：解压后即完整运行环境，
+  **强制非 Docker**，见 `magnetar/pulsar2_util.py`）
 - Pulsar2 文档: https://pulsar2-docs.readthedocs.io/zh-cn/latest/
 - 爱芯 HF: https://hf-mirror.com/AXERA-TECH
 - 爱芯 GitHub: https://github.com/AXERA-TECH
@@ -66,5 +68,7 @@ INT8 / U16 / 混合精度（layer_configs、SmoothQuant、Brecq、Percentile 等
 
 ## 本机环境
 
-- 本机 Docker 可能已安装 Pulsar2，优先使用最新版本
+- 本机 Pulsar2 只使用独立包：优先 `PULSAR2_HOME` /
+  `~/.cache/magnetar/pulsar2/<版本>/`，缺省自动获取 ModelScope/HF 最新
+  `*_package.tar.gz`（`python -m magnetar.pulsar2_util install --help`）
 - 调试问题记录到 `issues/`，命名 `序号_模型名_阶段_问题简述.md`；查询前先读 `issues/INDEX.md`

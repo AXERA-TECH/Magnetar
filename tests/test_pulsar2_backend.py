@@ -1,4 +1,4 @@
-"""Pulsar2 后端（独立包/docker）解析与执行测试。"""
+"""Pulsar2 后端（独立包，无 Docker）解析与执行测试。"""
 import os
 import sys
 import tempfile
@@ -8,7 +8,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from magnetar.docker_util import (  # noqa: E402
+import magnetar.pulsar2_util as pulsar2_util  # noqa: E402
+
+from magnetar.pulsar2_util import (  # noqa: E402
+    _discover_package,
     extract_pulsar2_proto,
     find_pulsar2_home,
     parse_backend,
@@ -63,10 +66,30 @@ class Pulsar2BackendTest(unittest.TestCase):
         kind, name = parse_backend(handle)
         self.assertEqual((kind, Path(name)), ("package", self.home))
 
-    def test_parse_backend_compat(self):
+    def test_parse_backend_package(self):
         self.assertEqual(parse_backend("pkg:/x"), ("package", "/x"))
-        self.assertEqual(parse_backend("img:pulsar2:7.0"), ("docker", "pulsar2:7.0"))
-        self.assertEqual(parse_backend("pulsar2:7.0"), ("docker", "pulsar2:7.0"))
+        self.assertEqual(parse_backend("/x"), ("package", "/x"))
+
+    def test_docker_backend_rejected(self):
+        """强制非 Docker：img: 句柄必须报错而不是回退。"""
+        from magnetar.errors import MagnetarError
+        with self.assertRaises(MagnetarError):
+            parse_backend("img:pulsar2:7.0")
+
+    def test_discovery_picks_latest_release(self):
+        from unittest import mock
+        paths = [
+            "6.0/ax_pulsar2_6.0_lite_package.tar.gz",
+            "7.0/ax_pulsar2_7.0_lite_package.tar.gz",
+            "7.0-patch1/ax_pulsar2_7.0_patch1_lite_package.tar.gz",
+            "6.0-temp-6e4f8eda/ax_pulsar2_20260612_temp_6e4f8eda_lite_package.tar.gz",
+        ]
+        with mock.patch.object(pulsar2_util, "_hf_files", return_value=paths), \
+                mock.patch.object(pulsar2_util, "_modelscope_dirs",
+                                  return_value=[]):
+            pkg = _discover_package({"PULSAR2_SOURCE": "hf"}, None, "lite")
+        self.assertEqual(pkg["dir"], "7.0-patch1")
+        self.assertNotIn("temp", pkg["dir"])
 
     def test_run_pulsar2_package_mode(self):
         out = run_pulsar2(

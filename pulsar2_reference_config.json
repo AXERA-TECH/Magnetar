@@ -1,9 +1,9 @@
 {
   // ── 必填基础项 ──
-  "input": "/workspace/export/model.onnx",
-  "output_dir": "/workspace/compile",
+  "input": "<TASK_DIR>/export/model.onnx",
+  "output_dir": "<TASK_DIR>/compile",
   "output_name": "model.axmodel",
-  "work_dir": "/workspace/compile/work",
+  "work_dir": "<TASK_DIR>/compile/work",
 
   "model_type": "ONNX",               // ONNX, QuantAxModel, ISP, QuantONNX, OptimizedQuantAxModel
   "target_hardware": "AX650",          // AX650, AX620E, M76H, LAMBERT, LAGUNA, M57, AX620L, AX615, AX637, AX8860
@@ -25,7 +25,7 @@
     // --- 标定数据 ---
     "input_configs": [{
       "tensor_name": "input",
-      "calibration_dataset": "/workspace/export/calib_data/input.tar.gz",
+      "calibration_dataset": "<TASK_DIR>/export/calib_data/input.tar.gz",
       "calibration_format": "Numpy",  // Image, Numpy, Binary, NumpyObject
       "calibration_size": 8,
       "calibration_mean": [],

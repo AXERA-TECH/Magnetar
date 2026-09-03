@@ -17,12 +17,13 @@ Agent 负责编排和决策。`magnetar/stages/*.py` 提供确定性执行函数
 | `magnetar.config` | `load_config()` | 读取 `.magnetarrc` + 环境变量 |
 | `magnetar.errors` | `MagnetarError`/`classify_error()` | 类型化错误码注册表（与 `magnetar.yaml` retry_on 对齐，测试强制） |
 | `magnetar.stages.events` | `log_event()`/`log_error()` | 追加式事件日志 `.magnetar-events.jsonl`（可回放审计流，`mark_stage` 自动写） |
-| `magnetar.docker_util` | `latest_pulsar2_image()`, `docker_pulsar2()` | Docker/Pulsar2 封装 |
+| `magnetar.pulsar2_util` | `ensure_pulsar2_package()`, `resolve_backend()`, `run_pulsar2()`, `config_check()` | Pulsar2 独立包后端（自动获取 ModelScope/HF 最新 `*_package.tar.gz`，解压即完整运行环境，强制不用 Docker） |
+| `magnetar.proc_util` | `run()` | 通用子进程执行（限长输出 + 日志落盘） |
 | `magnetar.board_util` | `select_board()`, `ssh()`, `scp_to()`, `scp_from()`, `ensure_remote_infer()`, `port_open()` | AX 板端操作（上板前确保 ax-remote-infer 已装，18500 端口可发现板子） |
 | `magnetar.stages.init` | `run(config)` → `task_dir` | 创建 TASK_DIR 结构 |
 | `magnetar.stages.acquire` | `run(task_dir, source)`；`write_model_flow(task_dir, flow)` | 获取模型到 origin/ 并记录运行流程 |
 | `magnetar.stages.export` | `run_mobilenet(task_dir)` → `sample`；`run_generic(task_dir, ...)` → `result` | MobileNet 专用 / 任意模型通用导出（先简后繁自动降级） |
-| `magnetar.stages.toolchain` | `run()` → `pulsar_image` | 验证 Pulsar2 Docker 可用 |
+| `magnetar.stages.toolchain` | `run()` → `pulsar_image` | 自动获取/验证 Pulsar2 独立包可用（无 PULSAR2_HOME 时自动下载最新 `*_package.tar.gz`） |
 | `magnetar.stages.compile` | `run(task_dir, target_hw, image)` | Pulsar2 编译 AXMODEL |
 | `magnetar.stages.simulate` | `run(task_dir, sample, image, board=board, target_hw=...)` → `metrics` | 精度对分（有板优先上板 ax_run_model，无板才回退 pulsar2 run） |
 | `magnetar.stages.sdk_gen` | `run_mobilenet_python()`, `run_mobilenet_cpp()`；`run_generic_python(task_dir)`, `run_generic_cpp(task_dir)` | 生成 Python/C++ SDK（通用版基于 model_meta + model_flow） |
@@ -216,7 +217,7 @@ SDK/BSP 下载地址除外——按芯片查 ax-pipeline `build_common.sh`，ax-
 本工作流面向长流程（10 阶段 + 重试 + 回退），上下文是稀缺资源，遵守以下约定：
 
 - 大日志只读尾部 + 关键指标，完整日志落盘不读入
-- docker/SSH 大输出默认截断返回尾部（≤400 行），完整日志落盘（compile.log / pulsar2_run.log），异常也只带尾部 + 日志路径
+- Pulsar2/SSH 大输出默认截断返回尾部（≤400 行），完整日志落盘（compile.log / pulsar2_run.log），异常也只带尾部 + 日志路径
 - shell 检索用 `rg -l`/`head`/`tail` 限长输出，禁止整段 dump
 - 进度/恢复读 `.magnetar-state.json`，不读 task.md 全文
 - 禁止读取二进制产物（.npy/.bin/.axmodel/.onnx/.pt）

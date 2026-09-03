@@ -3,11 +3,11 @@
 v3:
 - 配置生成改为多输入感知（model_meta.json 里每个输入独立 input_configs /
   input_processors），不再只取第一个输入；
-- 编译前三重预检，全部通过才启动编译（独立包/镜像通用）：
+- 编译前三重预检，全部通过才启动编译（Pulsar2 独立包专用）：
   1) proto schema 字段级校验（未知字段/类型/枚举/必填，本地秒级）；
   2) 业务规则 + model_meta 交叉校验（输入名、校准集内容、工作流约束）；
-  3) config-check 权威兜底（用 Pulsar2 自身的 build_config_pb2 解析，
-     独立包本地执行 / docker 镜像内执行）。
+  3) config-check 权威兜底（用 Pulsar2 独立包自身的 build_config_pb2 解析，
+     本地执行，不用 Docker）。
   MAGNETAR_SKIP_PREFLIGHT=1 可跳过预检（仅排障用）。
 """
 import json, os, re, sys
@@ -23,10 +23,9 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
         custom_config: 可选的用户覆盖配置 dict，顶级 key 直接合并
 
     多输入模型：每个输入独立 input_configs + input_processors，
-    校准包路径统一为 /workspace/export/calib_data/<输入名>.tar.gz。
+    校准包路径统一为 <TASK_DIR>/export/calib_data/<输入名>.tar.gz。
     """
-    from magnetar.docker_util import get_pulsar2_proto_enums_cached
-    from magnetar.docker_util import parse_backend
+    from magnetar.pulsar2_util import get_pulsar2_proto_enums_cached
 
     meta = json.loads((task_dir / "export" / "model_meta.json").read_text(encoding="utf-8"))
     enums = get_pulsar2_proto_enums_cached(pulsar_image)
@@ -40,9 +39,8 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
     if not input_infos:
         raise ValueError("model_meta.json 缺少 inputs")
 
-    # 后端决定配置里的路径前缀：docker 用 /workspace，独立包用宿主绝对路径
-    kind, _ = parse_backend(pulsar_image)
-    mount_root = "/workspace" if kind == "docker" else str(task_dir.resolve())
+    # 独立包直接在本机执行：配置一律用宿主绝对路径（无 /workspace 容器前缀）
+    mount_root = str(task_dir.resolve())
 
     def ws(rel: str) -> str:
         return f"{mount_root}/{rel}"
@@ -195,7 +193,7 @@ def _preflight(task_dir: Path, config: dict, image: str):
 def run(task_dir: Path, target_hw: str, pulsar_image: str,
         input_dtype: str = "FP32", custom_config: dict | None = None,
         skip_validation: bool = False) -> None:
-    from magnetar.docker_util import parse_backend, resolve_backend, run_pulsar2
+    from magnetar.pulsar2_util import parse_backend, resolve_backend, run_pulsar2
     from magnetar.errors import MagnetarError
     from magnetar.stages.events import log_error
 
@@ -236,13 +234,13 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
     print(f"[COMPILE] backend={kind} ({name})  input_dtype={input_dtype}  "
           f"input_shapes={config['input_shapes']}")
 
-    # 权威兜底：用 Pulsar2 自身 build_config_pb2 解析一次（独立包/镜像通用）
+    # 权威兜底：用 Pulsar2 独立包自身 build_config_pb2 解析一次
     if (not skip_validation
             and not os.environ.get("MAGNETAR_SKIP_PREFLIGHT")
             and not os.environ.get("MAGNETAR_SKIP_CONFIG_CHECK")):
-        from magnetar.docker_util import docker_pulsar2_config_check
+        from magnetar.pulsar2_util import config_check
         try:
-            out = docker_pulsar2_config_check(backend, str(task_dir.resolve()))
+            out = config_check(backend, str(task_dir.resolve()))
             print(f"[COMPILE] {out.strip()}")
         except RuntimeError as e:
             if "CONFIG_ERROR" in str(e):
@@ -255,10 +253,9 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
                 raise exc from e
             print(f"[COMPILE] 警告: config-check 不可用（{e}），继续编译")
 
-    cfg_arg = "/workspace/compile/pulsar2_config.json" if kind == "docker" else str(config_path)
     run_pulsar2(
         backend, str(task_dir.resolve()),
-        f"pulsar2 build --config {cfg_arg}",
+        f"pulsar2 build --config {config_path}",
         timeout=3600,
         log_file=compile_dir / "compile.log",
     )
@@ -279,7 +276,7 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
     size_kb = axmodel.stat().st_size / 1024
     (compile_dir / "compile_report.md").write_text(
         f"# Compile Report\n\n"
-        f"- image: {pulsar_image}\n"
+        f"- backend: {pulsar_image}（Pulsar2 独立包，非 Docker）\n"
         f"- target: {target_hw}\n"
         f"- input: {config['input_shapes']}\n"
         f"- src_dtype: {input_dtype}\n"

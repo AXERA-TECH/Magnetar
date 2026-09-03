@@ -141,25 +141,17 @@ def _run_on_board(task_dir: Path, sample: np.ndarray, onnx_out: np.ndarray,
 
 def _run_pulsar2(task_dir: Path, sample: np.ndarray, onnx_out: np.ndarray,
                  pulsar_image: str, sd: Path, input_name: str, output_name: str) -> dict:
-    """Pulsar2 仿真（独立包/镜像通用，慢速回退）。"""
-    from magnetar.docker_util import parse_backend, run_pulsar2
+    """Pulsar2 仿真（独立包本地执行，慢速回退）。"""
+    from magnetar.pulsar2_util import run_pulsar2
     from magnetar.io_format import read_pulsar2_run_output, write_pulsar2_run_input
     ind = sd / "input"; outd = sd / "output"
     ind.mkdir(parents=True, exist_ok=True); outd.mkdir(parents=True, exist_ok=True)
     write_pulsar2_run_input(ind, input_name, sample)
-    kind, _ = parse_backend(pulsar_image)
-    if kind == "docker":
-        model, in_dir, out_dir = (
-            "/workspace/compile/model.axmodel",
-            "/workspace/simulate/input",
-            "/workspace/simulate/output",
-        )
-    else:
-        model, in_dir, out_dir = (
-            str(task_dir / "compile" / "model.axmodel"),
-            str(ind),
-            str(outd),
-        )
+    model, in_dir, out_dir = (
+        str(task_dir / "compile" / "model.axmodel"),
+        str(ind),
+        str(outd),
+    )
     run_pulsar2(pulsar_image, str(task_dir.resolve()),
         f"pulsar2 run --model {model} --input_dir {in_dir} --output_dir {out_dir}",
         timeout=900,

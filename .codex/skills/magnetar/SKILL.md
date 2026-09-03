@@ -58,7 +58,7 @@ LLM 路由失败回退：`pulsar2 llm_build2` 不支持该架构/head_dim/算子
 | ACQUIRE | `stages.acquire.run(task_dir, source)` | origin/ 有文件 + ACQUIRE_REPORT.md + route_hint | SOURCE 无效 / 私有凭据缺失 |
 | MODEL-ROUTE | `stages.llm.classify(origin, ...)` | route=llm / general；hybrid 需确认拆分 | hybrid 拆分方案无法确认 |
 | EXPORT | general：`run_mobilenet`/`run_generic`；llm：验证权重 + `llm_build.sh` | general 静态 ONNX + cosine≥0.99；llm 权重可推理 | 对分失败 / 动态 shape 静态化失败 / llm_build2 不支持需定回退方向 |
-| TOOLCHAIN | `stages.toolchain.run()`；llm：`ensure_axllm_build_tools` | pulsar2 可用（llm 需 llm_build2）+ BSP | Pulsar2 / BSP 不可获取 |
+| TOOLCHAIN | `stages.toolchain.run()`；llm：`ensure_axllm_build_tools` | Pulsar2 独立包可用（缺包自动拉取 ModelScope/HF 最新 `*_package.tar.gz`，不用 Docker）+ BSP | Pulsar2 / BSP 不可获取 |
 | COMPILE | general：`stages.compile.run`；llm：`stages.llm.llm_build` | general axmodel 非空；llm 模型目录完整 + 逐层 cosine≥0.99 | 编译失败需改 ONNX/参数 → 退回 EXPORT |
 | SIMULATE | `stages.simulate.run(...)`（llm：`install_axllm`+`serve_axllm`+`validate_chat`） | general cosine≥0.99；llm 逐层 cosine min≥0.99 + 有板语义验证 | 精度不达标 → 先查 `issues/INDEX.md` |
 | SDK-GEN | `run_generic_python/cpp`；llm：OpenAI 兼容 HTTP 客户端 | `import <sdk>` 通过 + cmake configure 通过（llm 依赖仅 requests） | 无 |
@@ -69,7 +69,7 @@ LLM 路由失败回退：`pulsar2 llm_build2` 不支持该架构/head_dim/算子
 ## Token 效率约定
 
 - 大日志（compile.log、pulsar2_run.log、SSH 输出）只读尾部 `tail -100` 与关键指标，完整日志落盘不读入
-- docker/SSH 大输出默认截断（`magnetar.docker_util.run` / `board_util.ssh` 的 max_tail），完整日志只落盘，异常只带尾部
+- Pulsar2/SSH 大输出默认截断（`magnetar.proc_util.run` / `board_util.ssh` 的 max_tail），完整日志只落盘，异常只带尾部
 - 编译后调用 `magnetar.stages.compile.summarize_compile_log(task_dir)` 取 MACs/大小/错误行，禁止读 compile.log 全文
 - **禁止读取二进制产物**（.npy/.bin/.axmodel/.onnx/.pt 等）；需要 shape 用 numpy 查询，需要指标用摘要函数
 - 查 `issues/` 先读 `issues/INDEX.md`，只读命中的文件

@@ -53,71 +53,15 @@ def run(cmd, cwd=REPO_ROOT, timeout=600):
     return proc.stdout
 
 
-def latest_pulsar2_image():
+def find_pulsar2_backend():
+    """Pulsar2 独立包后端：本机无包时自动从 ModelScope/HF 获取最新版。"""
     try:
-        output = run(["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"], timeout=30)
+        from magnetar.pulsar2_util import parse_backend, resolve_backend
+        backend = resolve_backend()
+        parse_backend(backend)  # 拒绝任何 docker 句柄
+        return backend
     except Exception as exc:
-        raise unittest.SkipTest(f"Docker is unavailable: {exc}") from exc
-
-    candidates = []
-    for image in output.splitlines():
-        repo, _, tag = image.partition(":")
-        if repo != "pulsar2":
-            continue
-        match = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?(?:-|$)", tag)
-        if not match:
-            continue
-        version = tuple(int(part or 0) for part in match.groups())
-        candidates.append((version, image))
-    if not candidates:
-        raise unittest.SkipTest("No local pulsar2:* Docker image found")
-    return max(candidates, key=lambda item: item[0])[1]
-
-
-def docker_pulsar2(image, workspace, command, timeout=1200):
-    uid = os.getuid()
-    gid = os.getgid()
-    wrapped = (
-        "set +e; "
-        f"PATH=/usr/local/bin/.venv/bin:/opt/pulsar2:$PATH {command}; "
-        "status=$?; "
-        f"chown -R {uid}:{gid} /workspace; "
-        "exit $status"
-    )
-    return run(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            f"{workspace}:/workspace",
-            image,
-            "-lc",
-            wrapped,
-        ],
-        timeout=timeout,
-    )
-
-
-def make_task_dir_writable(task_dir):
-    if not task_dir.exists():
-        return
-    image = latest_pulsar2_image()
-    uid = os.getuid()
-    gid = os.getgid()
-    run(
-        [
-            "docker",
-            "run",
-            "--rm",
-            "-v",
-            f"{task_dir}:/workspace",
-            image,
-            "-lc",
-            f"chown -R {uid}:{gid} /workspace",
-        ],
-        timeout=120,
-    )
+        raise unittest.SkipTest(f"Pulsar2 独立包不可用: {exc}") from exc
 
 
 class MobileNetRealWorkflowTest(unittest.TestCase):
@@ -129,10 +73,9 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
             "\n".join(workflow["requirement"]["acceptance"]["required_artifacts"]),
         )
 
-        pulsar_image = latest_pulsar2_image()
-        self.assertTrue(pulsar_image.startswith("pulsar2:"))
+        pulsar_image = find_pulsar2_backend()
+        self.assertTrue(pulsar_image.startswith("pkg:"))
 
-        make_task_dir_writable(TASK_DIR)
         if TASK_DIR.exists():
             shutil.rmtree(TASK_DIR)
         self._init_task_dir(TASK_DIR, pulsar_image)
@@ -168,7 +111,7 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
 
                 - SOURCE: torchvision.models.mobilenet_v2(weights=DEFAULT)
                 - TARGET_HARDWARE: {TARGET_HARDWARE}
-                - PULSAR2_IMAGE: {pulsar_image}
+                - PULSAR2_BACKEND: {pulsar_image}
                 - STATUS: INIT
                 """
             ),
@@ -267,11 +210,13 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
                 tar.add(npy, arcname=npy.name)
 
     def _compile_axmodel(self, task_dir, pulsar_image):
+        from magnetar.pulsar2_util import run_pulsar2
+        root = str(task_dir.resolve())
         config = {
-            "input": "/workspace/export/model.onnx",
-            "output_dir": "/workspace/compile",
+            "input": f"{root}/export/model.onnx",
+            "output_dir": f"{root}/compile",
             "output_name": "model.axmodel",
-            "work_dir": "/workspace/compile/work",
+            "work_dir": f"{root}/compile/work",
             "model_type": "ONNX",
             "target_hardware": TARGET_HARDWARE,
             "npu_mode": "NPU1",
@@ -285,7 +230,7 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
                 "input_configs": [
                     {
                         "tensor_name": "input",
-                        "calibration_dataset": "/workspace/export/calib_data/input.tar.gz",
+                        "calibration_dataset": f"{root}/export/calib_data/input.tar.gz",
                         "calibration_format": "Numpy",
                         "calibration_size": 4,
                         "calibration_mean": [],
@@ -313,37 +258,39 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
         }
         config_path = task_dir / "compile" / "pulsar2_config.json"
         config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
-        log = docker_pulsar2(
+        run_pulsar2(
             pulsar_image,
-            task_dir,
-            "pulsar2 build --config /workspace/compile/pulsar2_config.json",
+            str(task_dir.resolve()),
+            f"pulsar2 build --config {config_path}",
             timeout=1800,
+            log_file=task_dir / "compile" / "compile.log",
         )
-        (task_dir / "compile" / "compile.log").write_text(log, encoding="utf-8")
         axmodel = task_dir / "compile" / "model.axmodel"
         self.assertTrue(axmodel.is_file(), "Pulsar2 did not produce model.axmodel")
         self.assertGreater(axmodel.stat().st_size, 1024)
         (task_dir / "compile" / "compile_report.md").write_text(
-            f"# Compile Report\n\n- image: {pulsar_image}\n- axmodel: {axmodel}\n",
+            f"# Compile Report\n\n- backend: {pulsar_image}\n- axmodel: {axmodel}\n",
             encoding="utf-8",
         )
 
     def _simulate_and_compare(self, task_dir, pulsar_image, sample):
+        from magnetar.pulsar2_util import run_pulsar2
         sim_dir = task_dir / "simulate"
         input_dir = sim_dir / "input"
         output_dir = sim_dir / "output"
         input_dir.mkdir(parents=True, exist_ok=True)
         sample.astype(np.float32).tofile(input_dir / "input.bin")
 
-        log = docker_pulsar2(
+        run_pulsar2(
             pulsar_image,
-            task_dir,
-            "pulsar2 run --model /workspace/compile/model.axmodel "
-            "--input_dir /workspace/simulate/input "
-            "--output_dir /workspace/simulate/output",
+            str(task_dir.resolve()),
+            "pulsar2 run --model "
+            f"{task_dir.resolve()}/compile/model.axmodel "
+            f"--input_dir {input_dir.resolve()} "
+            f"--output_dir {output_dir.resolve()}",
             timeout=900,
+            log_file=sim_dir / "pulsar2_run.log",
         )
-        (sim_dir / "pulsar2_run.log").write_text(log, encoding="utf-8")
 
         sess = ort.InferenceSession(
             str(task_dir / "export" / "model.onnx"), providers=["CPUExecutionProvider"]
@@ -897,6 +844,9 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
                 #!/usr/bin/env bash
                 set -euo pipefail
 
+                if [[ -n "${PULSAR2_HOME:-}" ]]; then
+                  export PATH="${PULSAR2_HOME}/bin:${PATH}"
+                fi
                 pulsar2 build --config pulsar2_config.json
                 """
             ),
@@ -912,11 +862,13 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
                 - `export_onnx.py`: exports MobileNetV2 from torchvision to static ONNX.
                 - `model.onnx`: ONNX artifact used by Pulsar2.
                 - `pulsar2_config.json`: Pulsar2 build configuration for `{TARGET_HARDWARE}`.
-                - `compile_pulsar2.sh`: minimal build command when Pulsar2 is available on PATH.
+                - `compile_pulsar2.sh`: minimal build command using the Pulsar2 standalone
+                  package (set `PULSAR2_HOME` to the extracted `*_package.tar.gz`).
                 - `model_meta.json`: input/output metadata used by the SDKs.
 
-                The original compile in this test used Docker image `{pulsar_image}` and explicitly
-                kept `highest_mix_precision` disabled.
+                The original compile used the Pulsar2 standalone package `{pulsar_image}`
+                (downloaded from ModelScope/HF as `*_package.tar.gz`, no Docker) and
+                explicitly kept `highest_mix_precision` disabled.
                 """
             ),
             encoding="utf-8",
@@ -953,7 +905,7 @@ class MobileNetRealWorkflowTest(unittest.TestCase):
                 # MobileNetV2 AXMODEL Project
 
                 - target: {TARGET_HARDWARE}
-                - pulsar2_image: {pulsar_image}
+                - pulsar2_backend: {pulsar_image}
                 - cosine_similarity: {metrics['cosine_similarity']}
 
                 This directory is a standalone customer project. It can be checked into git

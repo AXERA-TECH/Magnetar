@@ -1,4 +1,4 @@
-"""Pulsar2 配置参考——自动从 Docker 镜像 proto 文件解析可用选项。
+"""Pulsar2 配置参考——从本地 Pulsar2 独立包 proto 文件解析可用选项。
 
 用法:
   python magnetar/pulsar2_ref.py            # 打印校准速查表
@@ -12,15 +12,6 @@ from collections import OrderedDict
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _read_proto(image, path):
-    import subprocess
-    proc = subprocess.run(
-        ["docker", "run", "--rm", "--entrypoint", "cat", image, path],
-        capture_output=True, text=True, timeout=30
-    )
-    return proc.stdout if proc.returncode == 0 else ""
 
 
 def _parse_enums(text):
@@ -40,17 +31,17 @@ def _parse_enums(text):
     return enums
 
 
-def get_enums(image):
+def get_enums(handle):
     """解析 common.proto + build_config.proto 中所有枚举。
 
     Returns: {"DataType": {"U8": 1, "FP32": 10}, "QuantMethod": {"MinMax": 0, ...}, ...}
 
-    proto 文件优先从本地缓存（cache/pulsar2/<image>/）读取，缺失时自动从
-    Docker 镜像提取（见 magnetar.docker_util.extract_pulsar2_proto）。
+    proto 文件从 Pulsar2 独立包拷贝到本地缓存
+    （cache/pulsar2/pkg_*/）读取（见 magnetar.pulsar2_util.extract_pulsar2_proto）。
     """
-    from magnetar.docker_util import extract_pulsar2_proto, parse_proto_enums
+    from magnetar.pulsar2_util import extract_pulsar2_proto, parse_proto_enums
 
-    files = extract_pulsar2_proto(image)
+    files = extract_pulsar2_proto(handle)
     enums = OrderedDict()
     for path in (files["common.proto"], files["build_config.proto"]):
         for k, v in parse_proto_enums(path.read_text(encoding="utf-8")).items():
@@ -104,7 +95,7 @@ SUCCESS_CASES = [
             "quant": {
                 "input_configs": [{
                     "tensor_name": "<ONNX 输入名>",
-                    "calibration_dataset": "/workspace/export/calib_data/<输入名>.tar.gz",
+                    "calibration_dataset": "<TASK_DIR>/export/calib_data/<输入名>.tar.gz",
                     "calibration_format": "Numpy",
                     "calibration_size": 30,
                     "calibration_mean": [],
@@ -130,7 +121,7 @@ SUCCESS_CASES = [
             "quant": {
                 "input_configs": [{
                     "tensor_name": "input",
-                    "calibration_dataset": "/workspace/export/calib_data/input.tar",
+                    "calibration_dataset": "<TASK_DIR>/export/calib_data/input.tar",
                     "calibration_format": "Image",
                     "calibration_size": 32,
                     "calibration_mean": [0, 0, 0],
@@ -158,8 +149,8 @@ SUCCESS_CASES = [
         "config": {
             "quant": {
                 "input_configs": [
-                    {"tensor_name": "z_p",  "calibration_dataset": "/workspace/.../z_p.tar.gz",  "calibration_format": "Numpy", "calibration_size": 8},
-                    {"tensor_name": "mask", "calibration_dataset": "/workspace/.../mask.tar.gz", "calibration_format": "Numpy", "calibration_size": 8},
+                    {"tensor_name": "z_p",  "calibration_dataset": "<TASK_DIR>/export/calib_data/z_p.tar.gz",  "calibration_format": "Numpy", "calibration_size": 8},
+                    {"tensor_name": "mask", "calibration_dataset": "<TASK_DIR>/export/calib_data/mask.tar.gz", "calibration_format": "Numpy", "calibration_size": 8},
                 ],
                 "calibration_method": "MinMax",
                 "highest_mix_precision": False,
@@ -175,7 +166,7 @@ SUCCESS_CASES = [
             "quant": {
                 "input_configs": [{
                     "tensor_name": "<ONNX 输入名>",   # 必须与 ONNX graph.input 一致
-                    "calibration_dataset": "/workspace/.../xxx.tar.gz",
+                    "calibration_dataset": "<TASK_DIR>/export/calib_data/xxx.tar.gz",
                     "calibration_format": "Numpy",
                     "calibration_size": 16,
                 }],
@@ -239,8 +230,8 @@ _STATIC_SECTIONS = {
 ## 2. pulsar2 run 仿真（SIMULATE 回退路径）
 
 ```bash
-pulsar2 run --model /workspace/compile/model.axmodel \\
-  --input_dir /workspace/simulate/input --output_dir /workspace/simulate/output
+pulsar2 run --model <TASK_DIR>/compile/model.axmodel \\
+  --input_dir <TASK_DIR>/simulate/input --output_dir <TASK_DIR>/simulate/output
 ```
 
 - 输入：`simulate/input/{输入tensor名}.bin`（float32 raw）——**文件名必须与 tensor 名一致**
@@ -368,11 +359,11 @@ def render_cheatsheet_markdown() -> str:
 # ─── 参考配置生成 ───
 
 _REF = """{{
-  // ── 必填基础项 ──
-  "input": "/workspace/export/model.onnx",
-  "output_dir": "/workspace/compile",
+  // ── 必填基础项（Pulsar2 独立包本机执行，用宿主绝对路径）──
+  "input": "<TASK_DIR>/export/model.onnx",
+  "output_dir": "<TASK_DIR>/compile",
   "output_name": "model.axmodel",
-  "work_dir": "/workspace/compile/work",
+  "work_dir": "<TASK_DIR>/compile/work",
 
   "model_type": "ONNX",               // {MODEL_TYPES}
   "target_hardware": "{HW}",          // {HARDWARE_TYPES}
@@ -394,7 +385,7 @@ _REF = """{{
     // --- 标定数据 ---
     "input_configs": [{{
       "tensor_name": "input",
-      "calibration_dataset": "/workspace/export/calib_data/input.tar.gz",
+      "calibration_dataset": "<TASK_DIR>/export/calib_data/input.tar.gz",
       "calibration_format": "Numpy",  // {CALIB_FORMATS}
       "calibration_size": 8,
       "calibration_mean": [],
@@ -511,7 +502,7 @@ def validate_config(config: dict, enums: dict) -> list[str]:
 
 def _get_image():
     import sys; sys.path.insert(0, str(Path(__file__).parent.parent))
-    from magnetar.docker_util import resolve_backend
+    from magnetar.pulsar2_util import resolve_backend
     return resolve_backend()
 
 def main():
@@ -555,7 +546,7 @@ def main():
         else:
             print(ref)
     else:
-        from magnetar.docker_util import parse_backend
+        from magnetar.pulsar2_util import parse_backend
         kind, name = parse_backend(backend)
         print(f"Pulsar2 backend: {kind} ({name}) — 校准/量化速查表")
         print_calib_cheatsheet(enums)

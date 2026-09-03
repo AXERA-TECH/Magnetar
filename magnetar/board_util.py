@@ -52,13 +52,13 @@ def ssh(board: dict, cmd: str, timeout=120, max_tail=None) -> str:
     return proc.stdout
 
 def scp_to(board: dict, src: str | Path, dst: str):
-    from magnetar.docker_util import run as _r
+    from magnetar.proc_util import run as _r
     a = _scp_base(board)
     if Path(src).is_dir(): a.append("-r")
     _r(a + [str(src), f"{board['user']}@{board['host']}:{dst}"], timeout=240)
 
 def scp_from(board: dict, src: str, dst: str | Path, recursive: bool = False):
-    from magnetar.docker_util import run as _r
+    from magnetar.proc_util import run as _r
     a = _scp_base(board)
     if recursive or src.endswith("include"):
         a.append("-r")
