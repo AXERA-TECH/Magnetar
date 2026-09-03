@@ -499,9 +499,11 @@ def _ensure_package_license(home: Path) -> None:
         return
     dst = Path.home() / ".hasplm" / "installed" / "32434"
     for v2c in src:
-        if not (dst / v2c.name).exists():
-            dst.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(v2c, dst / v2c.name)
+        dst.mkdir(parents=True, exist_ok=True)
+        target = dst / v2c.name
+        # 同名但内容不同（如测试残留/旧包）必须覆盖，否则 Sentinel 会拒绝加载
+        if not target.is_file() or target.read_bytes() != v2c.read_bytes():
+            shutil.copy2(v2c, target)
 
 
 def run_pulsar2(handle: str, workspace: str, command: str, timeout=1800,

@@ -253,12 +253,25 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
                 raise exc from e
             print(f"[COMPILE] 警告: config-check 不可用（{e}），继续编译")
 
-    run_pulsar2(
-        backend, str(task_dir.resolve()),
-        f"pulsar2 build --config {config_path}",
-        timeout=3600,
-        log_file=compile_dir / "compile.log",
-    )
+    try:
+        run_pulsar2(
+            backend, str(task_dir.resolve()),
+            f"pulsar2 build --config {config_path}",
+            timeout=3600,
+            log_file=compile_dir / "compile.log",
+        )
+    except Exception as exc:
+        from magnetar.checkpoint import record_failure
+        from magnetar.errors import classify_error
+        record_failure(
+            task_dir, "COMPILE",
+            code=classify_error(exc) or "compile_failed",
+            message=str(exc).splitlines()[0][:800],
+            hints=["查看 compile/compile.log 尾部与 .magnetar-failures/COMPILE.json；"
+                   "常见：license(H0007)/算子不支持/配置错误"],
+            log_files=[str(compile_dir / "compile.log")],
+        )
+        raise
 
     axmodel = compile_dir / "model.axmodel"
     if not axmodel.is_file():

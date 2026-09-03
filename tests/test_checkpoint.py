@@ -77,6 +77,10 @@ class CheckpointTest(unittest.TestCase):
                            message="再次失败")
             self.assertEqual(load_state(td)["attempts"]["COMPILE"], 2)
 
+            # 阶段成功后清除同阶段失败现场
+            mark_stage(td, "COMPILE")
+            self.assertNotIn("last_failure", load_state(td))
+
     def test_skipped_stage_has_no_fingerprint(self):
         with tempfile.TemporaryDirectory() as d:
             td = _make_task(Path(d))

@@ -12,11 +12,11 @@
   },
   "export": {
     "method": "agent_custom",
-    "guide": "ultralytics 导出静态 ONNX（opset 17, imgsz=640）；用真实图片（如 bus.jpg）验证原版推理并记录 model_flow（含预处理 letterbox/归一化与后处理解码）；校准尽量用真实检测图集，U8 视觉输入按 docs/input-format-cheatsheet.md（calibration_std=255）。"
+    "guide": "ultralytics 导出静态 ONNX（opset 17, imgsz=640）；用真实图片（如 bus.jpg）验证原版推理并记录 model_flow（含预处理 letterbox/归一化与后处理解码）；校准尽量用真实检测图集。实测通用链路：ONNX 输入为 0-1 float32 NCHW，compile input_dtype=FP32（INT8 在内部量化，cosine≈0.9993）；如需 U8 嵌入预处理，按 docs/input-format-cheatsheet.md（calibration_std=255）另行验证。"
   },
   "compile": {
-    "input_dtype": "U8",
-    "notes": ["输入 U8/NHWC/RGB，calibration_std=255；输出多语义通道量化坑见 yolo_quantization_and_compile.md"]
+    "input_dtype": "FP32",
+    "notes": ["通用链路 FP32（0-1 NCHW）实测通过；U8/NHWC/RGB 嵌入预处理可选，calibration_std=255；输出多语义通道量化坑见 yolo_quantization_and_compile.md"]
   },
   "calibration": {
     "note": "务必用真实检测图像（COCO 子集或业务图）；随机扰动对检测模型精度风险高"
@@ -26,8 +26,8 @@
     "issues/yolo_quantization_and_compile.md"
   ],
   "expected": {
-    "cosine": ">= 0.99（按任务指标验收）",
-    "size_mb": "~4",
+    "cosine": ">= 0.99（实测 0.9993，2026-09-03）",
+    "size_mb": "3.4（实测）",
     "latency_ms": "~8（AX650 参考）",
     "time_note": "无板仿真 ~14 分钟（2026-08 实测）"
   }

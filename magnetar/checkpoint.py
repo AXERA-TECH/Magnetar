@@ -63,11 +63,11 @@ _INPUT_PATHS = {
 }
 
 _OUTPUT_PATHS = {
-    "INIT": ["config.json", "task.md", "analysis.md"],
+    # task.md/analysis 会被后续阶段持续追加，不能作为 INIT 指纹
+    "INIT": ["config.json"],
     "ACQUIRE": ["origin"],
     "EXPORT": ["export/model.onnx", "export/model_meta.json",
-               "export/export_report.md", "export/calib_data",
-               "origin/model_flow.json"],
+               "export/export_report.md", "export/calib_data"],
     "TOOLCHAIN": ["config.json"],
     "COMPILE": ["compile/model.axmodel", "compile/compile_report.md"],
     "SIMULATE": ["simulate/metrics.json", "simulate/simulate_report.md"],

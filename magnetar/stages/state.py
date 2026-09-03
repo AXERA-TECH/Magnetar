@@ -83,6 +83,15 @@ def mark_stage(task_dir: Path | str, stage: str, status: str = "done",
             pass
         updates["stage_fingerprints"] = stage_fps
     result = save(task_dir, **updates)
+    # 阶段成功后清除同阶段的失败现场，避免 resume_brief 显示过期失败
+    if status == "done":
+        after = load(task_dir)
+        if after.get("last_failure", {}).get("stage") == stage:
+            after.pop("last_failure", None)
+            after["updated_at"] = datetime.now().isoformat(timespec="seconds")
+            (task_dir / STATE_NAME).write_text(
+                json.dumps(after, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8")
 
     # 事件日志：首次写入时先补 task/start，随后按差异记录 stage / artifact / metric
     from magnetar.stages.events import EVENT_LOG_NAME, log_event

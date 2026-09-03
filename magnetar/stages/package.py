@@ -265,20 +265,33 @@ def _write_run_sh(pkg: Path, model_name: str, has_py: bool, has_cpp: bool):
 
 def _write_demo_py(demo_py: Path, model_name: str):
     """生成一个最简单的推理 demo 脚本。"""
+    pkg = f"{model_name.lower()}_sdk"
     demo_py.write_text(textwrap.dedent(f"""\
         '''{model_name} 推理 Demo——复制即用。'''
         import sys, os
         sys.path.insert(0, os.path.dirname(__file__))
         try:
-            from {model_name.lower()}_sdk import ModelSDK
+            from {pkg} import ModelSession as _SDK
+            _KIND = "ModelSession"
         except ImportError:
-            print("请先安装 SDK: pip install -r requirements.txt")
-            sys.exit(1)
+            try:
+                from {pkg} import MobileNetClassifier as _SDK
+                _KIND = "MobileNetClassifier"
+            except ImportError:
+                try:
+                    from {pkg} import ModelSDK as _SDK
+                    _KIND = "ModelSDK"
+                except ImportError:
+                    print("请先安装 SDK: pip install -r requirements.txt")
+                    sys.exit(1)
 
-        sdk = ModelSDK("models/model.axmodel")
-        print("模型加载成功！")
-        print(f"输入: {{sdk.input_info}}")
-        print(f"输出: {{sdk.output_info}}")
+        sdk = _SDK("models/model.axmodel")
+        print(f"模型加载成功（{{_KIND}}）！")
+        if hasattr(sdk, "input_names"):
+            print(f"输入: {{sdk.input_names}} {{getattr(sdk, 'input_shapes', '')}}")
+            print(f"输出: {{sdk.output_names}}")
+        elif hasattr(sdk, "inputs"):
+            print(f"输入: {{[i.name for i in sdk.inputs]}}")
     """), encoding="utf-8")
 
 
@@ -351,9 +364,9 @@ def _write_readme(pkg: Path, model_name: str, metrics: dict, pulsar_image: str,
         "A: 参考 `python/demo.py`，核心就 3 行：",
         "",
         "```python",
-        f"from {model_name.lower()}_sdk import ModelSDK",
-        'sdk = ModelSDK("models/model.axmodel")',
-        "result = sdk.run(your_input)",
+        f"from {model_name.lower()}_sdk import ModelSession",
+        'sdk = ModelSession("models/model.axmodel")',
+        "result = sdk.run_named([your_input])",
         "```",
         "",
         f"**Q: 想自己重新编译？**",
