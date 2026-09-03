@@ -40,6 +40,14 @@ TASK_DIR=
 # SDK 语言: python | cpp | both
 SDK_LANG=both
 
+# ===== Agent 任务输入（./magnetar run 会带给 Agent，可选）=====
+# SOURCE 为本地 ONNX 时最省事；PyTorch 模型请提供导出脚本
+# （约定 build() 返回 (model, example_inputs)，见 scripts/export_onnx.py --help）
+# EXPORT_SCRIPT=
+
+# 真实业务校准数据目录（含与输入 shape 一致的 .npy；留空由 Agent 决定是否随机扰动兜底）
+# CALIBRATION_DIR=
+
 # ===== Pulsar2 编译环境（独立包专用，强制不使用 Docker）=====
 #
 # 未指定 PULSAR2_HOME 时，TOOLCHAIN 阶段会自动从 ModelScope（优先）/

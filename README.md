@@ -39,6 +39,27 @@ cp .magnetarrc.example .magnetarrc
 
 没有 AX 板子？不传 `BOARD`，板端验证自动跳过，交付包仍然完整。
 
+### CLI 启动 Agent（推荐入口）
+
+执行主体仍是 Agent（读取 `AGENTS.md` 与 magnetar skill，按 10 阶段推进并处理
+STOP 点/精度诊断）；CLI 负责把参数收齐并交出去：
+
+```bash
+./magnetar init                  # 交互式问答，生成 .magnetarrc
+./magnetar run --dry-run         # Preflight + 下载清单/成本预览 + 任务提示（不启动）
+./magnetar run                   # 先本地 Preflight，再自动调用 codex exec
+./magnetar run --agent opencode  # 换成 opencode / claude
+./magnetar run --skip-preflight  # 跳过本地检查，直接交给 Agent
+./magnetar monitor               # 另一终端实时看阶段进度
+./magnetar report                # 生成 HTML 仪表盘
+```
+
+任务目录统一为 `todos/work/<时间>-<模型名>/`；产物、事件日志、
+`.magnetar-state.json`、task.md 阶段状态表都是 Agent 与用户监控层之间的约定。
+Preflight 只做本地检查（不启动 Agent、不下载大文件）：验证 SOURCE/芯片配置、
+Pulsar2 是否已装、磁盘空间、cmake/BSP 提示，并给出预计耗时与参考成本。
+远程 / HuggingFace / LLM（ax-llm）等模型天然走 Agent 路径，不需要额外配置。
+
 **LLM / 自回归模型**（Qwen、Llama、MiniCPM、GPT、含 LLM 骨干的 TTS 等）：
 工作流会自动改走 **ax-llm** 路径——`pulsar2 llm_build2` 直接编译 HuggingFace 权重为
 逐层 AXMODEL，板端用 `axllm serve` 提供 OpenAI 兼容 API，交付 Python SDK 仅依赖

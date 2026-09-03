@@ -21,14 +21,14 @@ magnetar — AI 模型到 AX 芯片一键部署 CLI
   ./magnetar <命令>
 
 命令:
-  init       在当前项目创建 .magnetarrc 配置文件
+  init       交互式创建 .magnetarrc（也可 KEY=VALUE 直接给参数）
   check      检查环境依赖和配置完整性
   status     查看最近一次任务的状态
   monitor    实时 TUI 监控面板，展示流水线进度和关键指标
   report     生成自包含 HTML 仪表盘报告
   cleanup    检查/清理历史临时残留与板端过期租约（默认只报告，--force 才删）
-  run        输出 Codex 启动提示，开始模型部署
-  dry-run    预览模式：扫描模型、输出计划，不执行实际转换
+  run        启动 Agent（codex/opencode/claude）执行流水线；无 Agent CLI 时打印提示
+  dry-run    Preflight 本地检查 + 成本预览 + 任务提示（不启动 Agent）
   install    安装/更新 Pulsar2 独立包（ModelScope/HF 最新 *_package.tar.gz）
   help       显示本帮助
 
@@ -55,22 +55,7 @@ check_dep() {
 }
 
 cmd_init() {
-    local template="$REPO_ROOT/.magnetarrc.example"
-    local target="$PROJECT_ROOT/.magnetarrc"
-
-    if [[ -f "$target" ]]; then
-        echo -e "${YELLOW}.magnetarrc 已存在${NC}"
-        echo "如需覆盖: rm $target && ./magnetar init"
-        return 1
-    fi
-
-    cp "$template" "$target"
-    echo -e "${GREEN}.magnetarrc 已创建${NC} → $target"
-    echo ""
-    echo "请编辑配置文件:"
-    echo "  vim .magnetarrc"
-    echo ""
-    echo "编辑后运行 './magnetar check' 验证配置。"
+    exec env PYTHONPATH="$REPO_ROOT" python3 -m magnetar.cli init "$@"
 }
 
 cmd_check() {
@@ -165,43 +150,11 @@ cmd_status() {
 }
 
 cmd_run() {
-    echo ""
-    echo -e "${GREEN}在 Codex 中运行以下命令:${NC}"
-    echo ""
-    local rc="$PROJECT_ROOT/.magnetarrc"
-    if [[ -f "$rc" ]]; then
-        source "$rc" 2>/dev/null || true
-        if [[ -n "${SOURCE:-}" ]] && [[ -n "${TARGET_HARDWARE:-}" ]]; then
-            echo "  \$magnetar"
-            echo ""
-            echo "已从 .magnetarrc 读取配置:"
-            echo "  SOURCE=$SOURCE"
-            echo "  TARGET_HARDWARE=$TARGET_HARDWARE"
-            echo "  BOARD=${BOARD:-(跳过板端验证)}"
-        else
-            echo "  \$magnetar"
-            echo "  SOURCE=<你的模型路径>"
-            echo "  TARGET_HARDWARE=AX650"
-        fi
-    else
-        echo "  \$magnetar"
-        echo "  SOURCE=<模型路径/Git URL/HuggingFace repo>"
-        echo "  TARGET_HARDWARE=AX650"
-        echo ""
-        echo "或先运行 './magnetar init' 创建配置文件。"
-    fi
-    echo ""
+    exec env PYTHONPATH="$REPO_ROOT" python3 -m magnetar.cli run "$@"
 }
 
 cmd_dry_run() {
-    echo ""
-    echo -e "${CYAN}在 Codex 中运行以下命令:${NC}"
-    echo ""
-    echo "  \$magnetar --dry-run"
-    echo ""
-    echo "这将扫描模型文件、检查环境依赖、输出执行计划，"
-    echo "但不会下载大文件（Pulsar2 独立包、BSP SDK）也不会编译。"
-    echo ""
+    exec env PYTHONPATH="$REPO_ROOT" python3 -m magnetar.cli dry-run "$@"
 }
 
 cmd_install() {
@@ -266,14 +219,14 @@ cmd_cleanup() {
 
 cmd="${1:-help}"
 case "$cmd" in
-    init)       cmd_init ;;
+    init)       shift; cmd_init "$@" ;;
     check)      cmd_check ;;
     status)     cmd_status ;;
     monitor)    shift; cmd_monitor "$@" ;;
     report)     shift; cmd_report "$@" ;;
     cleanup)    shift; cmd_cleanup "$@" ;;
-    run)        cmd_run ;;
-    dry-run)    cmd_dry_run ;;
+    run)        shift; cmd_run "$@" ;;
+    dry-run)    shift; cmd_dry_run "$@" ;;
     install)    cmd_install ;;
     help|--help|-h) usage ;;
     *)
