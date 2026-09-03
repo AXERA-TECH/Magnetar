@@ -48,6 +48,12 @@ SDK_LANG=both
 # 真实业务校准数据目录（含与输入 shape 一致的 .npy；留空由 Agent 决定是否随机扰动兜底）
 # CALIBRATION_DIR=
 
+# 模型配方：yolov8n | mobilenet_v2（./magnetar list-recipes 查看全部）
+RECIPE=
+
+# 非配方模型是否允许 Agent 探索导出/量化（true=允许；false=未命中配方即 STOP）
+ALLOW_EXPLORE=true
+
 # ===== Pulsar2 编译环境（独立包专用，强制不使用 Docker）=====
 #
 # 未指定 PULSAR2_HOME 时，TOOLCHAIN 阶段会自动从 ModelScope（优先）/

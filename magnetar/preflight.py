@@ -136,6 +136,24 @@ def run_preflight(cfg: dict, project_root: Path) -> dict:
         notes.append("远程源由 Agent 获取并判定 general/llm 路由；"
                      "私有仓库需 HF_TOKEN")
 
+    try:
+        from magnetar.recipes import match_recipe
+        hit = match_recipe(
+            source=source,
+            model_name=str(cfg.get("MODEL_NAME") or ""),
+            route=route or "general")
+        if hit:
+            rec = hit["recipe"]
+            notes.append(
+                f"命中配方: {hit['name']}（{rec.get('family', '')}）— "
+                "Agent 将按配方 export/compile 指引执行")
+        elif str(cfg.get("ALLOW_EXPLORE") or "true").lower() \
+                not in ("1", "true", "yes"):
+            warnings.append(
+                "未命中任何配方且 ALLOW_EXPLORE=false：Agent 会先暂停询问是否继续")
+    except Exception:
+        pass
+
     auto = str(cfg.get("AUTO_APPROVE", "")).lower() in ("1", "true", "yes")
     if not auto and not str(cfg.get("CALIBRATION_DIR") or "").strip():
         warnings.append("未提供 CALIBRATION_DIR，且 AUTO_APPROVE=false："

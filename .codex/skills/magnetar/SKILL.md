@@ -24,6 +24,11 @@ ACQUIRE → INIT → EXPORT → TOOLCHAIN → COMPILE → SIMULATE → SDK-GEN �
 
 INIT 之后、EXPORT 之前，用 `magnetar.stages.llm.classify(origin, ...)` 判定模型类型：
 
+- 判定后先查配方：`magnetar.recipes.match_recipe(source=..., model_name=..., route=...)`，
+  命中（`recipes/*.json`）则按配方的 export/compile/calibration/known_issues 执行，
+  不再自由探索；
+- 未命中且 `ALLOW_EXPLORE=false` → STOP 询问用户是否继续探索，不要擅自尝试。
+
 - `route=general`：原通用路径（ONNX → pulsar2 build → 对分仿真）。
 - `route=llm`（自回归 / 类 LLM，如 Qwen、Llama、MiniCPM、GPT、SmolLM、DeepSeek，
   或含 LLM 骨干的 TTS）：改用 **ax-llm** 路径——

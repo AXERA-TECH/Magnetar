@@ -19,6 +19,7 @@ Agent 负责编排和决策。`magnetar/stages/*.py` 提供确定性执行函数
 | `magnetar.stages.events` | `log_event()`/`log_error()` | 追加式事件日志 `.magnetar-events.jsonl`（可回放审计流，`mark_stage` 自动写） |
 | `magnetar.pulsar2_util` | `ensure_pulsar2_package()`, `resolve_backend()`, `run_pulsar2()`, `config_check()` | Pulsar2 独立包后端（自动获取 ModelScope/HF 最新 `*_package.tar.gz`，解压即完整运行环境，强制不用 Docker） |
 | `magnetar.proc_util` | `run()` | 通用子进程执行（限长输出 + 日志落盘） |
+| `magnetar.recipes` | `list_recipes()`, `load_recipe(name)`, `match_recipe(...)` | 已验证模型配方（recipes/*.json）；命中则按配方确定性执行，未命中且 ALLOW_EXPLORE=false 时 STOP |
 | `magnetar.board_util` | `select_board()`, `ssh()`, `scp_to()`, `scp_from()`, `ensure_remote_infer()`, `port_open()` | AX 板端操作（上板前确保 ax-remote-infer 已装，18500 端口可发现板子） |
 | `magnetar.stages.init` | `run(config)` → `task_dir` | 创建 TASK_DIR 结构 |
 | `magnetar.stages.acquire` | `run(task_dir, source)`；`write_model_flow(task_dir, flow)` | 获取模型到 origin/ 并记录运行流程 |

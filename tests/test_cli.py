@@ -46,7 +46,7 @@ class CliTest(unittest.TestCase):
     def test_interactive_init_answers(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            answers = ["/tmp/m.onnx", "", "python", "", "", "", "n", "y"]
+            answers = ["", "/tmp/m.onnx", "", "python", "", "", "", "n", "y"]
             fake_stdin = mock.MagicMock()
             fake_stdin.isatty.return_value = True
             with mock.patch("magnetar.cli.sys.stdin", fake_stdin), \
@@ -108,6 +108,26 @@ class CliTest(unittest.TestCase):
                     ["--dry-run", "SOURCE=/no/such/model.onnx"], Path(d))
             self.assertEqual(rc, 1)
             self.assertIn("Preflight 未通过", out.getvalue())
+
+    def test_init_recipe_prefills_defaults(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            rc = cli.cmd_init(["--recipe", "yolov8n", "--yes"], root)
+            self.assertEqual(rc, 0)
+            text = (root / ".magnetarrc").read_text(encoding="utf-8")
+            self.assertIn("RECIPE=yolov8n", text)
+            self.assertIn("ALLOW_EXPLORE=true", text)
+            self.assertIn("MODEL_NAME=yolov8n", text)
+            self.assertIn("SOURCE=https://github.com/ultralytics", text)
+
+    def test_list_recipes(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out):
+                rc = cli.cmd_list_recipes([], Path(d))
+            self.assertEqual(rc, 0)
+            self.assertIn("yolov8n", out.getvalue())
+            self.assertIn("mobilenet_v2", out.getvalue())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,30 @@
+{
+  "name": "mobilenet_v2",
+  "title": "MobileNetV2 图像分类（torchvision builtin）",
+  "family": "classification",
+  "route": "general",
+  "source_patterns": ["mobilenet", "mobilenet_v2"],
+  "defaults": {
+    "MODEL_NAME": "mobilenet_v2",
+    "TARGET_HARDWARE": "AX650",
+    "SDK_LANG": "both",
+    "SOURCE": "https://download.pytorch.org/models/mobilenet_v2-b0353104.pth"
+  },
+  "export": {
+    "method": "builtin_mobilenet",
+    "guide": "调用 magnetar.stages.export.run_mobilenet(task_dir)（torchvision 权重 + 4 组校准）；input=input[1,3,224,224] FP32；output=logits[1,1000]；SDK 分类需 imagenet 1000 类标签（MobileNet_V2_Weights.DEFAULT.meta['categories']）。"
+  },
+  "compile": {
+    "input_dtype": "FP32",
+    "notes": ["默认 INT8 MinMax；cosine 掉 <0.99 再按 issues 顺序调 U16/混合精度"]
+  },
+  "calibration": {
+    "note": "builtin 提供 4 组扰动样本兜底；有真实图片分类数据建议 CALIBRATION_DIR 覆盖"
+  },
+  "known_issues": [],
+  "expected": {
+    "cosine": ">= 0.99",
+    "size_mb": "~4",
+    "time_note": "无板仿真 5–15 分钟"
+  }
+}

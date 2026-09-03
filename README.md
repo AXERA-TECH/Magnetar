@@ -66,6 +66,18 @@ Pulsar2 是否已装、磁盘空间、cmake/BSP 提示，并给出预计耗时�
 阶段失败时自动落 `.magnetar-failures/<阶段>.json`（错误码/日志/尝试次数），
 续跑提示会带着上次失败现场，避免从头重跑或重复诊断。
 
+### 内置模型配方（减少探索成本）
+
+```bash
+./magnetar list-recipes          # 查看可用配方
+./magnetar init --recipe yolov8n # 按配方预填 SOURCE/MODEL_NAME/SDK 等
+./magnetar init --recipe mobilenet_v2
+```
+
+配方文件在 `recipes/*.json`：命中配方时 Agent 按配方的
+export/compile/calibration/known_issues 确定性执行，不再反复试导出与量化；
+`ALLOW_EXPLORE=false` 可进一步禁止非配方模型的自由探索（未命中即 STOP）。
+
 **LLM / 自回归模型**（Qwen、Llama、MiniCPM、GPT、含 LLM 骨干的 TTS 等）：
 工作流会自动改走 **ax-llm** 路径——`pulsar2 llm_build2` 直接编译 HuggingFace 权重为
 逐层 AXMODEL，板端用 `axllm serve` 提供 OpenAI 兼容 API，交付 Python SDK 仅依赖

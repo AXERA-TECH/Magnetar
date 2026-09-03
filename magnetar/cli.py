@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _RC_KEYS = (
     "SOURCE", "TARGET_HARDWARE", "MODEL_NAME", "TASK_DIR", "BOARD",
     "BOARD_PASSWORD", "SDK_LANG", "AUTO_APPROVE", "MODE", "PULSAR2_HOME",
+    "RECIPE", "ALLOW_EXPLORE",
 )
 
 
@@ -105,6 +106,8 @@ def _preview(cfg: dict, project_root: Path) -> None:
         "SDK_LANG": "SDK 语言", "AUTO_APPROVE": "自动批准",
         "CALIBRATION_DIR": "真实校准数据目录（可选）",
         "EXPORT_SCRIPT": "PyTorch 导出脚本（可选）",
+        "RECIPE": "模型配方",
+        "ALLOW_EXPLORE": "允许探索非配方模型",
     }
     for k, v in cfg.items():
         if v in (None, "") or k in ("BOARD_PASSWORD", "PULSAR2_HOME"):
@@ -135,9 +138,29 @@ def cmd_init(argv: list[str], project_root: Path) -> int:
     old = _read_rc(project_root)
     defaults = {**old, **kv}
     interactive = sys.stdin.isatty() and not yes
+    recipe = ""
+    for i, a in enumerate(argv):
+        if a == "--recipe" and i + 1 < len(argv):
+            recipe = argv[i + 1]
     if any(a in ("-h", "--help") for a in argv):
-        print("用法: ./magnetar init [KEY=VALUE ...] [--force] [--yes]")
+        print("用法: ./magnetar init [KEY=VALUE ...] [--recipe yolov8n|mobilenet_v2] "
+              "[--force] [--yes]")
         return 0
+    if not recipe:
+        recipe = defaults.get("RECIPE") or ""
+    if interactive:
+        choice = _ask("内置配方（yolov8n/mobilenet_v2，回车跳过）",
+                      recipe, allow_empty=True)
+        recipe = choice if choice else ""
+    if recipe:
+        from magnetar.recipes import load_recipe
+        rec = load_recipe(recipe)
+        for k in ("SOURCE", "MODEL_NAME"):
+            if k not in kv:
+                defaults.pop(k, None)
+        for k, v in rec.get("defaults", {}).items():
+            if v not in (None, ""):
+                defaults.setdefault(k, str(v))
 
     source = defaults.get("SOURCE") or ""
     if interactive:
@@ -179,6 +202,7 @@ def cmd_init(argv: list[str], project_root: Path) -> int:
 
     model_name = defaults.get("MODEL_NAME") or (
         Path(source).stem if source and Path(source).suffix else "")
+    allow_explore = str(defaults.get("ALLOW_EXPLORE") or "true").lower()
     cfg = {
         "SOURCE": source,
         "TARGET_HARDWARE": target,
@@ -192,6 +216,8 @@ def cmd_init(argv: list[str], project_root: Path) -> int:
         "PULSAR2_HOME": defaults.get("PULSAR2_HOME") or "",
         "CALIBRATION_DIR": calib,
         "EXPORT_SCRIPT": export_script,
+        "RECIPE": recipe,
+        "ALLOW_EXPLORE": "true" if allow_explore in ("1", "true", "yes") else "false",
     }
     _preview(cfg, project_root)
     rc_exists = (project_root / ".magnetarrc").exists()
@@ -227,12 +253,12 @@ def build_agent_prompt(cfg: dict, project_root: Path) -> str:
     rows = []
     for key in ("SOURCE", "TARGET_HARDWARE", "MODEL_NAME", "TASK_DIR",
                 "BOARD", "SDK_LANG", "AUTO_APPROVE", "CALIBRATION_DIR",
-                "EXPORT_SCRIPT"):
+                "EXPORT_SCRIPT", "RECIPE", "ALLOW_EXPLORE"):
         v = cfg.get(key)
         if v not in (None, ""):
             rows.append(f"- {key}={v}")
     config_text = "\n".join(rows) if rows else "- 配置见 .magnetarrc"
-    return (
+    prompt = (
         "请以 Magnetar Agent 身份完成以下模型到 AX 芯片的转换任务。\n"
         f"- 项目根目录: {project_root}（配置文件: {project_root / '.magnetarrc'}）\n"
         "- 先读项目内 AGENTS.md 与 .codex/skills/magnetar/SKILL.md；\n"
@@ -247,6 +273,25 @@ def build_agent_prompt(cfg: dict, project_root: Path) -> str:
         "任务配置：\n"
         f"{config_text}"
     )
+    recipe = str(cfg.get("RECIPE") or "").strip()
+    if recipe:
+        try:
+            from magnetar.recipes import load_recipe
+            rec = load_recipe(recipe)
+            prompt += (
+                f"\n该任务已指定配方 {recipe}（{rec.get('title', '')}）："
+                "严格按配方 export/compile/calibration/known_issues 字段执行；"
+                "如需偏离配方，先说明原因并暂停确认。"
+            )
+        except Exception:
+            prompt += f"\n配方 {recipe} 无法加载：请先检查 recipes/{recipe}.json。"
+    elif str(cfg.get("ALLOW_EXPLORE") or "true").lower() \
+            not in ("1", "true", "yes"):
+        prompt += (
+            "\nALLOW_EXPLORE=false：若模型未命中 recipes/ 中任一配方，"
+            "先暂停询问用户是否继续探索，不要擅自尝试。"
+        )
+    return prompt
 
 
 def _launch_agent(prompt: str, project_root: Path, agent: str) -> int:
@@ -318,6 +363,24 @@ def cmd_run(argv: list[str], project_root: Path) -> int:
     return _launch_agent(prompt, project_root, agent)
 
 
+def cmd_list_recipes(argv: list[str], project_root: Path) -> int:
+    if any(a in ("-h", "--help") for a in argv):
+        print("用法: ./magnetar list-recipes")
+        return 0
+    from magnetar.recipes import list_recipes
+    print(f"{'名称':<18}{'类型':<16}{'说明'}")
+    print("-" * 80)
+    for rec in list_recipes():
+        defaults = rec.get("defaults", {})
+        source = str(defaults.get("SOURCE") or "")
+        print(f"{rec['name']:<18}{rec.get('family', ''):<16}"
+              f"{rec.get('title', '')}")
+        if source:
+            print(f"{'':<18}{'':<16}来源: {source}")
+    print("\n用法: ./magnetar init --recipe <名称>")
+    return 0
+
+
 def main(argv: list[str] | None = None, project_root: Path | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
@@ -331,6 +394,8 @@ def main(argv: list[str] | None = None, project_root: Path | None = None) -> int
         if cmd == "dry-run" and "--dry-run" not in rest:
             rest = rest + ["--dry-run"]
         return cmd_run(rest, project_root)
+    if cmd in ("list-recipes", "recipes"):
+        return cmd_list_recipes(rest, project_root)
     print(f"未知命令: {cmd}\n{__doc__}")
     return 2
 
