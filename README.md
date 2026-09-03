@@ -260,3 +260,7 @@ SDK-GEN 阶段对非 MobileNet 模型优先调用 `magnetar.stages.sdk_gen.run_g
 **编译报 dynamic shape？** Pulsar2 要求静态 ONNX。EXPORT 阶段会自动尝试静态化，失败时 STOP。
 
 **校准数据？** 优先真实数据（≥3 张），也支持从 COCO/ImageNet 自动采样。
+
+**报 Sentinel / H0007 授权错误？** 运行 `./magnetar check`（会自检并自愈 license：
+重装包内 v2c、清理损坏的 `~/.hasplm/fs` 状态）；仍失败可 `export HASP_HOME=<可写目录>`
+后重试，或删除 `~/.hasplm` 后重新 `./scripts/install_pulsar2.sh`（详见 issues/014）。

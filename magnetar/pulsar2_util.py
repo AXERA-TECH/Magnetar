@@ -14,6 +14,7 @@
 Token 效率约定：编译/仿真大输出默认只返回尾部，完整日志通过 log_file 落盘。
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -23,6 +24,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 from magnetar.config import MIRROR_DEFAULTS
@@ -394,6 +396,7 @@ def ensure_pulsar2_package(cfg: dict | None = None, *,
             )
             _download([direct], archive)
             _extract_package(archive, home)
+            _ensure_package_license(home, force=True)
         return home
 
     pkg = _discover_package(cfg, pinned, variant)
@@ -412,6 +415,7 @@ def ensure_pulsar2_package(cfg: dict | None = None, *,
     if not archive.is_file():
         _download(_package_urls(cfg, pkg), archive)
     _extract_package(archive, home)
+    _ensure_package_license(home, force=True)
     print(f"[pulsar2_util] 已就绪: {home}（{pkg['source']}: {pkg['dir']}）")
     return home
 
@@ -455,6 +459,8 @@ def package_env(home: Path) -> dict:
         "PULSAR2_LIB_PATH": lib,
         "PULSAR2_PYTHON_PATH": pyhome,
         "PATH": str(ws / "bin") + os.pathsep + os.environ.get("PATH", ""),
+        # driverless Sentinel：显式声明 license 根目录，避免 HOME 异常/服务化场景找不到
+        "HASP_HOME": str(_license_root()),
     })
     if (ws / "lib").is_dir():
         env["LD_LIBRARY_PATH"] = lib
@@ -492,18 +498,46 @@ def _package_main_py(home: Path) -> Path | None:
     return None
 
 
-def _ensure_package_license(home: Path) -> None:
-    """把包内 install/*.v2c 装到 ~/.hasplm（官方启动器的 license 逻辑）。"""
+def _license_root() -> Path:
+    """license 根目录：HASP_HOME（用户可自定义）> $HOME/.hasplm。"""
+    hasp_home = os.environ.get("HASP_HOME")
+    return Path(hasp_home).expanduser() if hasp_home else Path.home() / ".hasplm"
+
+
+def _ensure_package_license(home: Path, *, force: bool = False) -> Path | None:
+    """安装/修复 Pulsar2 license（v2c → <HASP_HOME>/installed/32434/）。
+
+    修复策略（针对客户“总是报 Sentinel”的常见根因）：
+    - v2c 缺失、内容不同（旧包/测试残留）或 <HASP_HOME>/error_32434.log 存在时，
+      清掉损坏的 fs/32434 状态并重新写入，避免 Sentinel 拒绝加载；
+    - 记录 .magnetar-license.json（sha256）便于排查“装了但没生效”。
+    """
     src = list((home / "install").glob("*.v2c"))
     if not src:
         return
-    dst = Path.home() / ".hasplm" / "installed" / "32434"
+    root = _license_root()
+    dst = root / "installed" / "32434"
+    fs = root / "fs" / "32434"
+    err_log = root / "error_32434.log"
     for v2c in src:
         dst.mkdir(parents=True, exist_ok=True)
         target = dst / v2c.name
-        # 同名但内容不同（如测试残留/旧包）必须覆盖，否则 Sentinel 会拒绝加载
-        if not target.is_file() or target.read_bytes() != v2c.read_bytes():
+        changed = (not target.is_file()
+                   or target.read_bytes() != v2c.read_bytes())
+        if changed or force or err_log.is_file():
+            # 损坏的 Sentinel 卷/错误日志必须清掉，否则即使 v2c 正确仍会 H0007
+            if fs.is_dir():
+                shutil.rmtree(fs)
+            err_log.unlink(missing_ok=True)
+            dst.mkdir(parents=True, exist_ok=True)
             shutil.copy2(v2c, target)
+            (dst / ".magnetar-license.json").write_text(
+                json.dumps({
+                    "file": v2c.name,
+                    "sha256": hashlib.sha256(v2c.read_bytes()).hexdigest(),
+                    "installed_at": datetime.now().isoformat(timespec="seconds"),
+                }, indent=2), encoding="utf-8")
+    return dst
 
 
 def run_pulsar2(handle: str, workspace: str, command: str, timeout=1800,
@@ -528,15 +562,26 @@ def run_pulsar2(handle: str, workspace: str, command: str, timeout=1800,
     if main is None:
         raise RuntimeError(f"独立包缺少 pulsar2 入口（yamain/main.py）: {home}")
     _ensure_package_license(home)
-    proc = subprocess.run(
-        [*_package_python_cmd(home), str(main), *parts[i:]],
-        cwd=workspace, text=True,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        stdin=subprocess.DEVNULL, env=env, timeout=timeout,
-    )
-    if log_file:
-        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-        Path(log_file).write_text(proc.stdout, encoding="utf-8")
+
+    def _run_once() -> subprocess.CompletedProcess:
+        proc = subprocess.run(
+            [*_package_python_cmd(home), str(main), *parts[i:]],
+            cwd=workspace, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, env=env, timeout=timeout,
+        )
+        if log_file:
+            Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+            Path(log_file).write_text(proc.stdout, encoding="utf-8")
+        return proc
+
+    proc = _run_once()
+    # Sentinel 授权失败（H0007/损坏卷/旧 v2c）：强制修复 license 后自动重试一次
+    if proc.returncode != 0 and ("H0007" in proc.stdout or "Sentinel" in proc.stdout):
+        print("[pulsar2_util] 检测到 Sentinel 授权错误，修复 license 后自动重试…",
+              file=sys.stderr)
+        _ensure_package_license(home, force=True)
+        proc = _run_once()
     if proc.returncode != 0:
         detail = _tail(proc.stdout, max_tail or DEFAULT_TAIL_LINES, chars=4000)
         raise RuntimeError(
@@ -676,6 +721,18 @@ def _cli_status(args) -> int:
             print("Pulsar2 独立包未安装（运行 ./scripts/install_pulsar2.sh 自动获取最新版）")
         return 1
     print(f"Pulsar2 独立包: {home}")
+    try:
+        dst = _ensure_package_license(home)
+        manifest = dst / ".magnetar-license.json"
+        if manifest.is_file():
+            meta = json.loads(manifest.read_text(encoding="utf-8"))
+            print(f"License: OK ({meta.get('file', '')} "
+                  f"sha256={str(meta.get('sha256', ''))[:12]}…，"
+                  f"目录 {dst.parent.parent})")
+        else:
+            print("License: 包内无 install/*.v2c（若编译报 Sentinel 请反馈包版本）")
+    except Exception as exc:
+        print(f"License: 异常 {exc}（可删除 {_license_root()} 后重试）")
     return 0
 
 

@@ -14,6 +14,7 @@
 | 011_xtts-v2_npu_compile_blocked.md | XTTS-v2 | COMPILE | 风格前端子图 NPU 编译阻塞 |
 | 012_neutts2e_llmbuild_head_dim_rtf.md | NeuTTS-2E | COMPILE/RUN | llm_build head_dim 断言 + host-KV RTF 上限 |
 | 013_moss-tts-realtime_ax650_pipeline_pitfalls.md | MOSS-TTS-Realtime | 全流程 | 部署全流程踩坑记录 |
+| 014_pulsar2_sentinel_h0007_license.md | Pulsar2 | COMPILE | Sentinel H0007 授权错误自愈方案 |
 | diarizen_pipeline_issues.md | DiariZen | EXPORT | opset17 LayerNormalization 导出失败 |
 | kokoro_pipeline_issues.md | kokoro | COMPILE | Pulsar2/PPQ 不支持 SequenceEmpty |
 | melotts_pipeline_issues.md | MeloTTS | COMPILE | AX650 backend AxClip S32 failure |

@@ -11,6 +11,7 @@ sys.path.insert(0, str(REPO_ROOT))
 import magnetar.pulsar2_util as pulsar2_util  # noqa: E402
 
 from magnetar.pulsar2_util import (  # noqa: E402
+    _ensure_package_license,
     _discover_package,
     extract_pulsar2_proto,
     find_pulsar2_home,
@@ -52,8 +53,17 @@ class Pulsar2BackendTest(unittest.TestCase):
         self.home = _fake_package_home()
         self._old_home = os.environ.get("PULSAR2_HOME")
         os.environ["PULSAR2_HOME"] = str(self.home)
+        self._hasp_tmp = tempfile.TemporaryDirectory(prefix="pulsar2_hasp_test_")
+        self.hasp = Path(self._hasp_tmp.name)
+        self._old_hasp = os.environ.get("HASP_HOME")
+        os.environ["HASP_HOME"] = str(self.hasp)
 
     def tearDown(self):
+        if self._old_hasp is None:
+            os.environ.pop("HASP_HOME", None)
+        else:
+            os.environ["HASP_HOME"] = self._old_hasp
+        self._hasp_tmp.cleanup()
         if self._old_home is None:
             os.environ.pop("PULSAR2_HOME", None)
         else:
@@ -103,8 +113,19 @@ class Pulsar2BackendTest(unittest.TestCase):
         self.assertIn("WS_IN_PYTHONPATH True", out)
         # license 自动安装
         self.assertTrue(
-            (Path.home() / ".hasplm" / "installed" / "32434" / "Unlocked_20230901_perpetual.v2c").is_file()
+            (self.hasp / "installed" / "32434" / "Unlocked_20230901_perpetual.v2c").is_file()
         )
+
+    def test_license_overwrites_changed_v2c(self):
+        dst = _ensure_package_license(self.home, force=True)
+        target = dst / "Unlocked_20230901_perpetual.v2c"
+        self.assertTrue(target.is_file())
+        self.assertTrue((dst / ".magnetar-license.json").is_file())
+        # 模拟旧包/残留：本地 v2c 内容变化后必须覆盖并清理损坏卷
+        v2c = self.home / "install" / "Unlocked_20230901_perpetual.v2c"
+        v2c.write_bytes(b"new-license")
+        _ensure_package_license(self.home)
+        self.assertEqual(target.read_bytes(), b"new-license")
 
     def test_run_pulsar2_package_missing_main(self):
         empty = Path(tempfile.mkdtemp())
