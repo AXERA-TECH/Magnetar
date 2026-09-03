@@ -60,6 +60,12 @@ Preflight 只做本地检查（不启动 Agent、不下载大文件）：验证 
 Pulsar2 是否已装、磁盘空间、cmake/BSP 提示，并给出预计耗时与参考成本。
 远程 / HuggingFace / LLM（ax-llm）等模型天然走 Agent 路径，不需要额外配置。
 
+**Checkpoint / 失败固化**：每个阶段完成时会记录产物指纹
+（`.magnetar-state.json` 的 `stage_fingerprints`）。`--resume` 前先跑
+`./magnetar run --dry-run`，能看到“哪些阶段可复用、哪些因输入变化已失效”；
+阶段失败时自动落 `.magnetar-failures/<阶段>.json`（错误码/日志/尝试次数），
+续跑提示会带着上次失败现场，避免从头重跑或重复诊断。
+
 **LLM / 自回归模型**（Qwen、Llama、MiniCPM、GPT、含 LLM 骨干的 TTS 等）：
 工作流会自动改走 **ax-llm** 路径——`pulsar2 llm_build2` 直接编译 HuggingFace 权重为
 逐层 AXMODEL，板端用 `axllm serve` 提供 OpenAI 兼容 API，交付 Python SDK 仅依赖

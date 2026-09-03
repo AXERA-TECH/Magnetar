@@ -296,10 +296,18 @@ def cmd_run(argv: list[str], project_root: Path) -> int:
         return 1
     prompt = build_agent_prompt(cfg, project_root)
     if resume:
-        prompt += (
-            "\n任务可能已中断：若 TASK_DIR/.magnetar-state.json 存在，"
-            "先读取状态并从对应阶段继续（不要从头重跑已完成阶段）。"
-        )
+        td = Path(cfg.get("TASK_DIR") or "").expanduser()
+        if td.is_dir() and (td / ".magnetar-state.json").is_file():
+            try:
+                from magnetar.checkpoint import resume_brief
+                prompt += "\n" + resume_brief(td)["text"]
+            except Exception:
+                pass
+        else:
+            prompt += (
+                "\n任务可能已中断：若 TASK_DIR/.magnetar-state.json 存在，"
+                "先读取状态并从对应阶段继续（不要从头重跑已完成阶段）。"
+            )
     if "--dry-run" in argv:
         print("\n--- 交给 Agent 的任务提示 ---\n")
         print(prompt)

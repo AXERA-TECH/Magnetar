@@ -56,6 +56,9 @@ def mark_stage(task_dir: Path | str, stage: str, status: str = "done",
         if k not in current.get("metrics", {})
     }
     updates: dict = {"stage": stage, "status": status}
+    stage_status = dict(current.get("stage_status", {}))
+    stage_status[stage] = status
+    updates["stage_status"] = stage_status
     if artifacts:
         merged = dict(current.get("artifacts", {}))
         merged.update(artifacts)
@@ -66,6 +69,19 @@ def mark_stage(task_dir: Path | str, stage: str, status: str = "done",
         updates["metrics"] = merged
     if summary:
         updates["summary"] = summary
+    # 阶段成功完成时自动记录产物级指纹（供 is_up_to_date / resume_brief 使用）
+    if status == "done":
+        stage_fps = dict(current.get("stage_fingerprints", {}))
+        try:
+            from magnetar.checkpoint import compute_stage_fingerprint
+            stage_fps[stage] = {
+                "inputs": compute_stage_fingerprint(task_dir, stage, "inputs"),
+                "outputs": compute_stage_fingerprint(task_dir, stage, "outputs"),
+                "recorded_at": datetime.now().isoformat(timespec="seconds"),
+            }
+        except Exception:
+            pass
+        updates["stage_fingerprints"] = stage_fps
     result = save(task_dir, **updates)
 
     # 事件日志：首次写入时先补 task/start，随后按差异记录 stage / artifact / metric
@@ -78,4 +94,12 @@ def mark_stage(task_dir: Path | str, stage: str, status: str = "done",
         log_event(task_dir, "artifact/created", stage=stage, key=key, path=str(value))
     for key, value in added_metrics.items():
         log_event(task_dir, "metric/recorded", stage=stage, key=key, value=value)
+    # 阻塞/失败：自动固化失败现场（attempts + .magnetar-failures/<stage>.json）
+    if status == "blocked":
+        try:
+            from magnetar.checkpoint import record_failure
+            record_failure(task_dir, stage, message=summary or "阶段阻塞",
+                           code="blocked")
+        except Exception:
+            pass
     return result

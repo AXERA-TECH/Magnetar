@@ -143,9 +143,23 @@ def run_preflight(cfg: dict, project_root: Path) -> dict:
 
     task_dir = str(cfg.get("TASK_DIR") or "").strip()
     if task_dir:
-        state_path = Path(task_dir).expanduser() / ".magnetar-state.json"
+        td = Path(task_dir).expanduser()
+        state_path = td / ".magnetar-state.json"
         if state_path.is_file():
-            notes.append(f"检测到已有任务状态: {state_path}（可用 --resume 续跑）")
+            try:
+                from magnetar.checkpoint import resume_brief
+                brief = resume_brief(td)
+                notes.append(
+                    f"Checkpoint: 可复用 {brief['valid'] or '无'}；"
+                    f"已失效 {brief['stale'] or '无'}；"
+                    f"未记录 {brief['missing'] or '无'}")
+                if brief["last_failure"]:
+                    last = brief["last_failure"]
+                    notes.append(
+                        f"上次失败: {last['stage']}（{last['code']}，"
+                        f"第 {last['attempts']} 次）— 建议用 --resume 续跑")
+            except Exception:
+                notes.append(f"检测到已有任务状态: {state_path}")
 
     if downloads:
         notes.append("首次运行下载清单: " + "; ".join(downloads))

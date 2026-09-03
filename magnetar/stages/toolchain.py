@@ -41,6 +41,14 @@ def run(cfg: dict | None = None, task_dir: str | Path | None = None) -> str:
             task_cfg["BSP_ROOT"] = ""
             task_cfg["AX_RUNTIME_ROOT"] = ""
             task_cfg["CXX_TOOLCHAIN"] = ""
+        task_cfg["PULSAR2_BACKEND"] = backend
         cfg_path.write_text(json.dumps(task_cfg, indent=2, ensure_ascii=False),
                             encoding="utf-8")
+        from magnetar.stages.state import mark_stage
+        mark_stage(
+            td, "TOOLCHAIN",
+            artifacts={"pulsar2_backend": backend,
+                       "proto_cache": str(files.get("common.proto", ""))},
+            summary=f"Pulsar2 {kind} {name}",
+        )
     return backend

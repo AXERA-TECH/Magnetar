@@ -81,8 +81,17 @@ LLM 路由失败回退：`pulsar2 llm_build2` 不支持该架构/head_dim/算子
 
 ## 断点续跑
 
-中断后恢复：新会话先读 `TASK_DIR/.magnetar-state.json`，从 `stage` 字段所在阶段继续；
-只读当前阶段产物路径，不重放历史对话。`status=blocked` 时先看对应阶段报告/诊断再重试。
+中断后恢复：先读 `TASK_DIR/.magnetar-state.json` 与
+`magnetar.checkpoint.resume_brief(task_dir)` 的简报：
+- `stage_fingerprints` 记录的阶段若 `is_up_to_date()` 为真 → 直接复用，不要重跑；
+- 输入/产物已变（配置、SOURCE、校准、axmodel 等）→ 该阶段及其下游视为失效需重跑；
+- `.magnetar-failures/<stage>.json` 有上次失败现场（错误码/日志/尝试次数/建议），
+  先看它再决定回退方向，不要重复诊断。
+
+阶段失败 / STOP 时：能拿到异常就先调用
+`magnetar.checkpoint.record_failure(task_dir, stage, code=..., message=...,
+hints=[...], log_files=[...])`（`mark_stage(status="blocked")` 会自动记录一份），
+再暂停等用户；`status=blocked` 时先看对应阶段报告/诊断再重试。
 
 ## 配置
 

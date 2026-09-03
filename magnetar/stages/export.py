@@ -36,6 +36,14 @@ def run_mobilenet(task_dir: Path, sample: np.ndarray | None = None) -> np.ndarra
         for npy in sorted(ci.glob("*.npy")): tar.add(npy, arcname=npy.name)
     (ed / "export_report.md").write_text(f"# Export Report\n\n- ONNX: model.onnx\n- Torch-ONNX cosine: {cos}\n", encoding="utf-8")
     with (task_dir / "task.md").open("a", encoding="utf-8") as f: f.write(f"\n- EXPORT: model.onnx\n")
+    from magnetar.stages.state import mark_stage
+    mark_stage(
+        task_dir, "EXPORT",
+        artifacts={"model_onnx": str(ed / "model.onnx"),
+                   "model_meta": str(ed / "model_meta.json")},
+        metrics={"torch_onnx_cosine": cos},
+        summary=f"EXPORT OK mobilenet cosine={cos:.6f}",
+    )
     return sample
 
 def run_custom(task_dir: Path, onnx_path: str | Path):
