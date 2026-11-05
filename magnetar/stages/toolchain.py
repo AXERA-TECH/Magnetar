@@ -17,7 +17,8 @@ def run(cfg: dict | None = None, task_dir: str | Path | None = None) -> str:
     for name, path in files.items():
         print(f"  {name}: {path}")
 
-    # 公共 BSP：AX650 / AX630C / AX620Q（AX620E NPU），地址按芯片来自 build_common.sh
+    # 公共 BSP：AX650 / AX630C / AX620Q（AX620E NPU）/ 可选 AX8860；
+    # 地址按芯片来自 build_common.sh，缺失时只降级 C++ SDK。
     bsp_info = None
     from magnetar.bsp_util import ensure_bsp
     bsp_info = ensure_bsp((cfg or {}).get("TARGET_HARDWARE", "AX650"), cfg)

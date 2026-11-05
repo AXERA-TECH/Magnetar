@@ -13,6 +13,8 @@ description: Hidden stage for magnetar. Compile static ONNX to AXMODEL with Puls
 - `calibration_std` 用 255（非 0.004）——Pulsar2 用 `/std` 公式
 - 编译前确认 ONNX 为静态 shape
 - 校准/输入格式先查 `docs/input-format-cheatsheet.md`（`python magnetar/pulsar2_ref.py --cases`），不要试新格式
+- AX8860：要求 Pulsar2 ≥ 8.0；`NPU_MODE` 仅支持 `NPU1/NPU2/NPU4`（默认 NPU1），
+  `target_hardware=AX8860`，自动启用 `onnx_opt.enable_onnxsim=true`（onnxslim）
 
 ## LLM 分支（model_route=llm）
 

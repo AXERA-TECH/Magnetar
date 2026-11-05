@@ -59,6 +59,23 @@ class CliTest(unittest.TestCase):
             self.assertIn("SDK_LANG=python", text)
             self.assertIn("AUTO_APPROVE=false", text)
 
+    def test_interactive_init_ax8860_npu4(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            answers = [
+                "", "/tmp/m.onnx", "AX8860", "NPU4", "python",
+                "", "", "", "n", "y",
+            ]
+            fake_stdin = mock.MagicMock()
+            fake_stdin.isatty.return_value = True
+            with mock.patch("magnetar.cli.sys.stdin", fake_stdin), \
+                    mock.patch("magnetar.cli.input", side_effect=answers):
+                rc = cli.cmd_init([], root)
+            self.assertEqual(rc, 0)
+            text = (root / ".magnetarrc").read_text(encoding="utf-8")
+            self.assertIn("TARGET_HARDWARE=AX8860", text)
+            self.assertIn("NPU_MODE=NPU4", text)
+
     def test_dry_run_prints_agent_prompt(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

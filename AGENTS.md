@@ -17,14 +17,14 @@ Agent 负责编排和决策。`magnetar/stages/*.py` 提供确定性执行函数
 | `magnetar.config` | `load_config()` | 读取 `.magnetarrc` + 环境变量 |
 | `magnetar.errors` | `MagnetarError`/`classify_error()` | 类型化错误码注册表（与 `magnetar.yaml` retry_on 对齐，测试强制） |
 | `magnetar.stages.events` | `log_event()`/`log_error()` | 追加式事件日志 `.magnetar-events.jsonl`（可回放审计流，`mark_stage` 自动写） |
-| `magnetar.pulsar2_util` | `ensure_pulsar2_package()`, `resolve_backend()`, `run_pulsar2()`, `config_check()` | Pulsar2 独立包后端（自动获取 ModelScope/HF 最新 `*_package.tar.gz`，解压即完整运行环境，强制不用 Docker） |
+| `magnetar.pulsar2_util` | `ensure_pulsar2_package()`, `resolve_backend()`, `run_pulsar2()`, `config_check()` | Pulsar2 8.0 独立包后端（自动获取 ModelScope/HF `*_package.tar.gz`，解压即完整运行环境，强制不用 Docker） |
 | `magnetar.proc_util` | `run()` | 通用子进程执行（限长输出 + 日志落盘） |
 | `magnetar.recipes` | `list_recipes()`, `load_recipe(name)`, `match_recipe(...)` | 已验证模型配方（recipes/*.json）；命中则按配方确定性执行，未命中且 ALLOW_EXPLORE=false 时 STOP |
 | `magnetar.board_util` | `select_board()`, `ssh()`, `scp_to()`, `scp_from()`, `ensure_remote_infer()`, `port_open()` | AX 板端操作（上板前确保 ax-remote-infer 已装，18500 端口可发现板子） |
 | `magnetar.stages.init` | `run(config)` → `task_dir` | 创建 TASK_DIR 结构 |
 | `magnetar.stages.acquire` | `run(task_dir, source)`；`write_model_flow(task_dir, flow)` | 获取模型到 origin/ 并记录运行流程 |
 | `magnetar.stages.export` | `run_mobilenet(task_dir)` → `sample`；`run_generic(task_dir, ...)` → `result` | MobileNet 专用 / 任意模型通用导出（先简后繁自动降级） |
-| `magnetar.stages.toolchain` | `run()` → `pulsar_image` | 自动获取/验证 Pulsar2 独立包可用（无 PULSAR2_HOME 时自动下载最新 `*_package.tar.gz`） |
+| `magnetar.stages.toolchain` | `run()` → `pulsar_image` | 自动获取/验证 Pulsar2 8.0 独立包可用（无 PULSAR2_HOME 时自动下载 `*_package.tar.gz`） |
 | `magnetar.stages.compile` | `run(task_dir, target_hw, image)` | Pulsar2 编译 AXMODEL |
 | `magnetar.stages.simulate` | `run(task_dir, sample, image, board=board, target_hw=...)` → `metrics` | 精度对分（有板优先上板 ax_run_model，无板才回退 pulsar2 run） |
 | `magnetar.stages.sdk_gen` | `run_mobilenet_python()`, `run_mobilenet_cpp()`；`run_generic_python(task_dir)`, `run_generic_cpp(task_dir)` | 生成 Python/C++ SDK（通用版基于 model_meta + model_flow） |
@@ -148,9 +148,16 @@ STOP 前先向用户提议上 QAT（量化感知训练）；QAT 的框架选型/
   `BUILD_COMMON_SH_URL` 可换清单源），探测 `AX_RUNTIME_ROOT` 与交叉编译器；
   C++ SDK 编译一律
   `magnetar.bsp_util.build_cpp_sdk(task_dir, cfg)`，禁止再手动找 ax_engine 头文件/库
+  （AX8860 以 Pulsar2 模型编译为准；build_common.sh 无该芯片 case 或无 BSP 时
+  跳过 C++ 编译）
 
 ### 编译
-ONNX 必须静态 shape。编译前用 ONNX Runtime 验证。
+默认使用 Pulsar2 8.0。ONNX 必须静态 shape，编译前用 ONNX Runtime 验证。
+
+`TARGET_HARDWARE=AX8860` 走 `pulsar2 build` 通用编译路径，要求 Pulsar2 ≥ 8.0；
+`NPU_MODE` 可为 `NPU1` / `NPU2` / `NPU4`（默认 NPU1），并自动启用
+`onnx_opt.enable_onnxsim=true`。ax-pipeline 未提供
+AX8860 BSP 时只降级 C++ SDK，不阻塞模型编译和 Python SDK。
 
 ### 临时文件与残留清理（防 /tmp 塞满）
 - 本机临时目录一律放 `TASK_DIR/cache/scratch/<用途>/`（`magnetar.scratch.scratch_dir`），

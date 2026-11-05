@@ -16,6 +16,8 @@
 - AX630C → ``ax630c``：msp_20e_3.0.0.zip + Arm GNU 9.2 aarch64 交叉编译器；
 - AX620Q / AX620E → ``ax620q``：msp_20e_3.0.0.zip + ax620q_bsp_sdk uclibc
   交叉编译器（TARGET_HARDWARE 写 AX620E 时按 AX620Q 处理）。
+- AX8860 → ``ax8860``（Pulsar2 8.0 支持模型编译；BSP 是否可获取取决于
+  ax-pipeline/build_common.sh，缺失时只降级 C++ SDK）。
 
 ``CXX_BSP_URL`` / ``CXX_TOOLCHAIN_URL`` 可覆盖下载地址；清单本身可用
 ``BUILD_COMMON_SH_URL`` 覆盖并缓存到 ``MAGNETAR_BSP_HOME/cache/``。
@@ -42,7 +44,8 @@ _BC_KEYS = ("MSP_ZIP_NAME", "MSP_URL_DEFAULT",
             "TOOLCHAIN_ARCHIVE_NAME", "TOOLCHAIN_URL_DEFAULT", "COMPILER_CHECK")
 # Magnetar 目标芯片 → build_common.sh case 键
 CHIP_TO_BC = {"AX650": "ax650", "AX630C": "ax630c",
-              "AX620E": "ax620q", "AX620Q": "ax620q"}
+              "AX620E": "ax620q", "AX620Q": "ax620q",
+              "AX8860": "ax8860"}
 
 
 def bsp_root(cfg: dict | None = None) -> Path:
@@ -361,6 +364,8 @@ def ensure_bsp(target_hw: str = "AX650", cfg: dict | None = None,
         return _ensure_chip(root / "ax630c", "ax630c", cfg, force)
     if hw.startswith("AX620"):
         return _ensure_chip(root / "ax620e", "ax620q", cfg, force)
+    if hw.startswith("AX886"):
+        return _ensure_chip(root / "ax8860", "ax8860", cfg, force)
     print(f"[bsp_util] 未识别的目标芯片 {target_hw}，跳过 BSP 准备")
     return None
 

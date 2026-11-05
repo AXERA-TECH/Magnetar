@@ -61,6 +61,8 @@ class TaskConfigTest(unittest.TestCase):
     def test_mirror_defaults_when_unset(self):
         (self.root / ".magnetarrc").write_text("SOURCE=global\n", encoding="utf-8")
         cfg = load_task_config(self.task, project_root=self.root)
+        self.assertEqual(cfg["PULSAR2_VERSION"], "8.0")
+        self.assertEqual(cfg["NPU_MODE"], "NPU1")
         self.assertEqual(cfg["HF_ENDPOINT"], "https://hf-mirror.com")
         self.assertEqual(cfg["GH_PROXY"], "https://gh-proxy.com")
         self.assertEqual(cfg["PIP_INDEX_URL"], "https://mirrors.aliyun.com/pypi/simple/")
@@ -74,6 +76,21 @@ class TaskConfigTest(unittest.TestCase):
         self.assertEqual(cfg["HF_ENDPOINT"], "")
         self.assertEqual(cfg["GH_PROXY"], "")
         self.assertEqual(cfg["PIP_INDEX_URL"], "")
+
+    def test_hardware_env_overrides(self):
+        old = {k: os.environ.get(k) for k in ("PULSAR2_VERSION", "NPU_MODE")}
+        os.environ["PULSAR2_VERSION"] = "7.0-patch1"
+        os.environ["NPU_MODE"] = "NPU2"
+        try:
+            cfg = load_task_config(self.task, project_root=self.root)
+            self.assertEqual(cfg["PULSAR2_VERSION"], "7.0-patch1")
+            self.assertEqual(cfg["NPU_MODE"], "NPU2")
+        finally:
+            for key, value in old.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 if __name__ == "__main__":

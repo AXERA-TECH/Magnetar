@@ -13,8 +13,11 @@
 - Pulsar2 独立包仓库 (ModelScope，优先): https://modelscope.cn/models/AXERA-TECH/Pulsar2
 - Pulsar2 独立包仓库 (HF/hf-mirror 兜底): https://hf-mirror.com/AXERA-TECH/Pulsar2
   （发布目录内含 `ax_pulsar2_<版本>[_lite]_package.tar.gz`：解压后即完整运行环境，
-  **强制非 Docker**，见 `magnetar/pulsar2_util.py`）
+  **强制非 Docker**；工作流默认 8.0，见 `magnetar/pulsar2_util.py`）
 - Pulsar2 文档: https://pulsar2-docs.readthedocs.io/zh-cn/latest/
+- Pulsar2 8.0 / AX8860:
+  https://pulsar2-docs.readthedocs.io/zh-cn/latest/user_guides_quick/quick_start_ax8860.html
+  （AX8860 支持 NPU1/NPU2/NPU4，分别对应 1/2/4 个 NPU Core）
 - 爱芯 HF: https://hf-mirror.com/AXERA-TECH
 - 爱芯 GitHub: https://github.com/AXERA-TECH
 - 交叉编译器: https://github.com/AXERA-TECH/ax-samples/tree/main/docs
@@ -69,6 +72,6 @@ INT8 / U16 / 混合精度（layer_configs、SmoothQuant、Brecq、Percentile 等
 ## 本机环境
 
 - 本机 Pulsar2 只使用独立包：优先 `PULSAR2_HOME` /
-  `~/.cache/magnetar/pulsar2/<版本>/`，缺省自动获取 ModelScope/HF 最新
+  `~/.cache/magnetar/pulsar2/<版本>/`，缺省自动获取 ModelScope/HF 的 8.0
   `*_package.tar.gz`（`python -m magnetar.pulsar2_util install --help`）
 - 调试问题记录到 `issues/`，命名 `序号_模型名_阶段_问题简述.md`；查询前先读 `issues/INDEX.md`

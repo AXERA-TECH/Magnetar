@@ -7,7 +7,7 @@
 
   "model_type": "ONNX",               // ONNX, QuantAxModel, ISP, QuantONNX, OptimizedQuantAxModel
   "target_hardware": "AX650",          // AX650, AX620E, M76H, LAMBERT, LAGUNA, M57, AX620L, AX615, AX637, AX8860
-  "npu_mode": "NPU3",                 // NPU1, NPU2, NPU3, NPU4, NPU5, ISP1, ISP2, ISP3
+  "npu_mode": "NPU3",                 // NPU1, NPU2, NPU3, NPU4, NPU5, ISP1, ISP2, ISP3; AX8860: NPU1/NPU2/NPU4
   "input_shapes": "input:1x3x224x224",       // name:dim1xdim2x...
 
   // ── ONNX 优化 ──

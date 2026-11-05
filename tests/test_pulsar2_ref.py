@@ -13,6 +13,8 @@ ENUMS = {
     "DataFormat": {"Image": 0, "Numpy": 1, "Binary": 2, "NumpyObject": 3},
     "QuantMethod": {"MinMax": 0, "Percentile": 1, "MSE": 2, "KL": 3},
     "DataType": {"U8": 1, "S8": 2, "U16": 3, "S16": 4, "FP16": 9, "FP32": 10},
+    "HardwareType": {"AX650": 0, "AX620E": 1, "AX8860": 2},
+    "NPUMode": {"NPU1": 0, "NPU2": 1, "NPU3": 2, "NPU4": 3},
 }
 
 
@@ -65,6 +67,20 @@ class Pulsar2RefTest(unittest.TestCase):
         }
         warnings2 = validate_config(cfg2, ENUMS)
         self.assertTrue(any("三选一" in w for w in warnings2))
+
+    def test_ax8860_npu_mode_combinations(self):
+        base = {
+            "input_shapes": "input:1x3x224x224",
+            "model_type": "ONNX",
+            "target_hardware": "AX8860",
+            "npu_mode": "NPU4",
+            "quant": {"input_configs": []},
+            "input_processors": [],
+        }
+        self.assertFalse(validate_config(base, ENUMS))
+        invalid = {**base, "npu_mode": "NPU3"}
+        warnings = validate_config(invalid, ENUMS)
+        self.assertTrue(any("AX8860 仅支持" in w for w in warnings))
 
 
 if __name__ == "__main__":

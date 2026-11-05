@@ -5,9 +5,10 @@
 - `required_inputs`：SOURCE / TARGET_HARDWARE 缺失 → 问用户
 - `model_route`：`magnetar.stages.llm.classify` 判定 route=llm / general；
   hybrid 组合模型需用户确认 LLM/AR 子模型拆分方案
-- `pulsar2_available`：PULSAR2_HOME 命中或自动获取到 ModelScope/HF 最新
+- `pulsar2_available`：PULSAR2_HOME 命中或自动获取到 ModelScope/HF 的 Pulsar2 8.0
   `*_package.tar.gz` 独立包（强制非 Docker）→ COMPILE；
-  获取失败 → blocked；LLM 路由额外要求 `pulsar2 llm_build2` 可用（Pulsar2 ≥ 6.0）
+  获取失败 → blocked；AX8860 要求 Pulsar2 ≥ 8.0 且 NPU_MODE 为 NPU1/NPU2/NPU4；
+  LLM 路由额外要求 `pulsar2 llm_build2` 可用（Pulsar2 ≥ 6.0）
 - `export_valid`：general 静态 shape + ORT 加载 + 对分通过 → TOOLCHAIN；
   llm 权重可推理 + llm_build.sh 生成；失败 → 换策略重试或问用户
 - `accuracy_gate`：general cosine ≥ 0.99 → 通过；llm 逐层 cosine min ≥ 0.99 +

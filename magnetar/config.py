@@ -8,6 +8,7 @@ MIRROR_DEFAULTS = {
     "GH_PROXY": "https://gh-proxy.com",
     "PIP_INDEX_URL": "https://mirrors.aliyun.com/pypi/simple/",
 }
+DEFAULT_PULSAR2_VERSION = "8.0"
 
 
 def load_config(project_root: Path | None = None) -> dict:
@@ -29,6 +30,12 @@ def load_config(project_root: Path | None = None) -> dict:
         if os.environ.get(key): cfg[key] = os.environ[key]
     cfg.setdefault("TARGET_HARDWARE", "AX650")
     cfg.setdefault("SDK_LANG", "both")
+    cfg.setdefault("NPU_MODE", "NPU1")
+    if not str(cfg.get("PULSAR2_VERSION") or "").strip():
+        cfg["PULSAR2_VERSION"] = DEFAULT_PULSAR2_VERSION
+    for key in ("TARGET_HARDWARE", "SDK_LANG", "NPU_MODE", "PULSAR2_VERSION"):
+        if os.environ.get(key):
+            cfg[key] = os.environ[key]
     cfg.setdefault("BOARD_PASSWORD", os.environ.get("MAGNETAR_BOARD_PASSWORD", "123456"))
     for key, default in MIRROR_DEFAULTS.items():
         if os.environ.get(key):
@@ -56,6 +63,12 @@ def load_task_config(task_dir: Path | str, project_root: Path | None = None) -> 
             cfg[key] = os.environ[key]
     cfg.setdefault("TASK_DIR", str(task_dir))
     cfg.setdefault("TARGET_HARDWARE", "AX650")
+    cfg.setdefault("NPU_MODE", "NPU1")
+    if not str(cfg.get("PULSAR2_VERSION") or "").strip():
+        cfg["PULSAR2_VERSION"] = DEFAULT_PULSAR2_VERSION
+    for key in ("TARGET_HARDWARE", "SDK_LANG", "NPU_MODE", "PULSAR2_VERSION"):
+        if os.environ.get(key):
+            cfg[key] = os.environ[key]
     cfg.setdefault("BOARD_PASSWORD", os.environ.get("MAGNETAR_BOARD_PASSWORD", "123456"))
     for key, default in MIRROR_DEFAULTS.items():
         if os.environ.get(key):

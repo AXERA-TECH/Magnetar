@@ -117,7 +117,7 @@ def _preview(cfg: dict, project_root: Path) -> None:
     print(f"  写入位置: {project_root / '.magnetarrc'}")
     print(f"  工作目录: {project_root / 'todos/work/'}")
     print("\n  环境提示:")
-    print("    - Pulsar2：未设置 PULSAR2_HOME 时自动获取最新 *_package.tar.gz")
+    print("    - Pulsar2：未设置 PULSAR2_HOME 时自动获取 8.0 *_package.tar.gz")
     if (cfg.get("SDK_LANG") or "both").lower() in ("cpp", "both"):
         print("    - C++ SDK 需要 CMake 3.15+，BSP 按芯片自动下载")
     print("    - 不需要 Docker")
@@ -177,7 +177,11 @@ def cmd_init(argv: list[str], project_root: Path) -> int:
     target = defaults.get("TARGET_HARDWARE") or "AX650"
     if interactive:
         target = _ask("目标芯片", target,
-                      choices=("AX650", "AX630C", "AX620E", "AX620Q"))
+                      choices=("AX650", "AX630C", "AX620E", "AX620Q", "AX8860"))
+    npu_mode = defaults.get("NPU_MODE") or "NPU1"
+    if interactive and target == "AX8860":
+        npu_mode = _ask("AX8860 NPU 模式", npu_mode,
+                        choices=("NPU1", "NPU2", "NPU4"))
     sdk = (defaults.get("SDK_LANG") or "both").lower()
     if interactive:
         sdk = _ask("SDK 语言", sdk, choices=("python", "cpp", "both"))
@@ -206,6 +210,7 @@ def cmd_init(argv: list[str], project_root: Path) -> int:
     cfg = {
         "SOURCE": source,
         "TARGET_HARDWARE": target,
+        "NPU_MODE": npu_mode,
         "MODEL_NAME": model_name,
         "TASK_DIR": defaults.get("TASK_DIR") or "",
         "BOARD": board,
@@ -251,9 +256,9 @@ AGENT_COMMANDS = {
 def build_agent_prompt(cfg: dict, project_root: Path) -> str:
     """生成给 Agent 的完整任务提示（与 README/AGENTS 约定的流程一致）。"""
     rows = []
-    for key in ("SOURCE", "TARGET_HARDWARE", "MODEL_NAME", "TASK_DIR",
+    for key in ("SOURCE", "TARGET_HARDWARE", "NPU_MODE", "MODEL_NAME", "TASK_DIR",
                 "BOARD", "SDK_LANG", "AUTO_APPROVE", "CALIBRATION_DIR",
-                "EXPORT_SCRIPT", "RECIPE", "ALLOW_EXPLORE"):
+                "EXPORT_SCRIPT", "RECIPE", "ALLOW_EXPLORE", "PULSAR2_VERSION"):
         v = cfg.get(key)
         if v not in (None, ""):
             rows.append(f"- {key}={v}")

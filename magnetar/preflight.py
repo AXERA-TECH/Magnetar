@@ -10,8 +10,9 @@ import shutil
 from pathlib import Path
 
 from magnetar.pulsar2_util import find_pulsar2_home
+from magnetar.pulsar2_ref import NPU_MODES_BY_HARDWARE
 
-SUPPORTED_HARDWARE = ("AX650", "AX630C", "AX620E", "AX620Q")
+SUPPORTED_HARDWARE = ("AX650", "AX630C", "AX620E", "AX620Q", "AX8860")
 
 
 def _source_type(source: str) -> tuple[str, str]:
@@ -38,6 +39,7 @@ def _source_type(source: str) -> tuple[str, str]:
 
 def _check_pulsar2(cfg: dict, warnings: list[str], downloads: list[str]) -> None:
     variant = str(cfg.get("PULSAR2_PACKAGE") or "lite").lower()
+    version = str(cfg.get("PULSAR2_VERSION") or "8.0")
     size_gb = {"lite": 0.9, "full": 5.2}.get(variant, 0.9)
     if str(cfg.get("PULSAR2_HOME") or "").strip():
         home = Path(str(cfg["PULSAR2_HOME"])).expanduser()
@@ -48,7 +50,8 @@ def _check_pulsar2(cfg: dict, warnings: list[str], downloads: list[str]) -> None
     if local is not None:
         return
     downloads.append(
-        f"Pulsar2 独立包（{variant} ≈ {size_gb} GB，ModelScope 优先/HF 兜底）")
+        f"Pulsar2 {version} 独立包（{variant} ≈ {size_gb} GB，"
+        "ModelScope 优先/HF 兜底）")
     try:
         usage = shutil.disk_usage(Path.home() / ".cache")
         need = 8 << 30 if variant == "lite" else 20 << 30
@@ -118,10 +121,18 @@ def run_preflight(cfg: dict, project_root: Path) -> dict:
         notes.append(f"ℹ {desc}")
 
     target = str(cfg.get("TARGET_HARDWARE") or "").strip() or "AX650"
+    target = target.upper()
+    npu_mode = str(cfg.get("NPU_MODE") or "NPU1").upper()
     if target not in SUPPORTED_HARDWARE:
         warnings.append(f"TARGET_HARDWARE={target} 不在内置清单 {SUPPORTED_HARDWARE} 内，"
                         "将按用户配置原样交给 Agent/Pulsar2")
+    allowed_modes = NPU_MODES_BY_HARDWARE.get(target)
+    if allowed_modes and npu_mode not in allowed_modes:
+        errors.append(
+            f"NPU_MODE={npu_mode} 不适用于 {target}；"
+            f"可选 {'/'.join(sorted(allowed_modes))}")
     notes.append(f"目标芯片: {target}")
+    notes.append(f"NPU 模式: {npu_mode}")
 
     try:
         _check_pulsar2(cfg, warnings, downloads)

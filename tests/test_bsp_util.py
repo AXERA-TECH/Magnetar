@@ -152,11 +152,14 @@ esac
             bsp_util.ensure_bsp("AX630C", None)
             bsp_util.ensure_bsp("AX620E", None)
             bsp_util.ensure_bsp("AX620Q", None)
+            bsp_util.ensure_bsp("AX8860", None)
             bsp_util.ensure_bsp("weird", None)
         a650.assert_called_once()
-        self.assertEqual(chip.call_count, 3)
+        self.assertEqual(chip.call_count, 4)
         self.assertEqual(chip.call_args_list[0].args[1], "ax630c")
         self.assertEqual(chip.call_args_list[1].args[1], "ax620q")
+        self.assertEqual(chip.call_args_list[2].args[1], "ax620q")
+        self.assertEqual(chip.call_args_list[3].args[1], "ax8860")
 
     def test_ensure_chip_downloads_runtime_and_toolchain(self):
         home = self.tmp / "ax630c"

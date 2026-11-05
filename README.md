@@ -12,13 +12,15 @@
 git clone https://github.com/AXERA-TECH/Magnetar.git
 cd Magnetar
 ./setup.sh                           # 检查环境依赖
-./scripts/install_pulsar2.sh         # 安装 Pulsar2 独立包（自动获取最新 *_package.tar.gz，~0.9 GB）
+./scripts/install_pulsar2.sh         # 安装 Pulsar2 8.0 独立包（~0.9 GB）
 ```
 
 Pulsar2 固定使用官方**独立安装包**（`ax_pulsar2_*_package.tar.gz`，解压后即完整运行
 环境），不再使用 Docker：未安装时 TOOLCHAIN 阶段会自动从
 [ModelScope](https://modelscope.cn/models/AXERA-TECH/Pulsar2)（优先）或
-[HuggingFace](https://hf-mirror.com/AXERA-TECH/Pulsar2) 拉取最新发布版。
+[HuggingFace](https://hf-mirror.com/AXERA-TECH/Pulsar2) 拉取默认 8.0。
+模型编译支持 `TARGET_HARDWARE=AX8860`；该芯片可选 `NPU_MODE=NPU1|NPU2|NPU4`
+（默认 NPU1）。AX8860 BSP 是否可获取取决于 ax-pipeline，缺失时仅省略 C++ SDK。
 
 ### 通过 AI Agent 使用
 
@@ -119,11 +121,13 @@ PACKAGE 完成后进入 PUBLISH 阶段：Agent 会问你**发布到哪（GitHub/
 ## 配置 (.magnetarrc)
 
 ```bash
-TARGET_HARDWARE=AX650              # AX650 | AX620E
+TARGET_HARDWARE=AX650              # AX650 | AX630C | AX620E | AX620Q | AX8860
+NPU_MODE=NPU1                      # AX8860: NPU1 | NPU2 | NPU4
 BOARD=root@192.168.1.100           # 可选，不填跳过板端验证
 BOARD_PASSWORD=123456              # 板端密码
 SDK_LANG=both                      # python | cpp | both
 AUTO_APPROVE=false                 # true = 全自动，不暂停
+PULSAR2_VERSION=8.0                # 默认工具链版本
 ```
 
 完整说明见 `.magnetarrc.example`。

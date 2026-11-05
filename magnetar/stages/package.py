@@ -83,7 +83,7 @@ def assemble(task_dir: Path, metrics: dict, pulsar_image: str,
     (mc / "compile_pulsar2.sh").write_text(
         "#!/usr/bin/env bash\n"
         "set -euo pipefail\n"
-        "# Pulsar2 独立包（ModelScope/HF AXERA-TECH/Pulsar2 最新 *_package.tar.gz，"
+        "# Pulsar2 8.0 独立包（ModelScope/HF AXERA-TECH/Pulsar2 *_package.tar.gz，"
         "解压即完整运行环境，非 Docker）\n"
         "if [[ -n \"${PULSAR2_HOME:-}\" ]]; then\n"
         "  export PATH=\"${PULSAR2_HOME}/bin:${PATH}\"\n"
@@ -207,7 +207,7 @@ def _pulsar2_note(pulsar_image: str) -> str:
         label = str(pulsar_image)
     return (
         f"本模型由 Pulsar2 独立包 `{label}` 编译。Pulsar2 独立包来自 "
-        "ModelScope/HuggingFace 的 `AXERA-TECH/Pulsar2` 仓库（最新发布版 "
+        "ModelScope/HuggingFace 的 `AXERA-TECH/Pulsar2` 仓库（默认 8.0 "
         "`*_package.tar.gz`，解压后即为完整运行环境，**不使用 Docker**）；"
         "复现编译前下载解压后设置 `export PULSAR2_HOME=<解压目录>` 即可。"
     )

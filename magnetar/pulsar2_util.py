@@ -4,8 +4,8 @@
 - 唯一支持的 Pulsar2 后端是官方独立安装包 ``ax_pulsar2_*_package.tar.gz``
   （lite/full 变体）解压出的目录，包含 bin/pulsar2、python3、lib 与
   pulsar2/axnn/yamain/main.py 等完整运行环境，无需 docker daemon/mount/chown；
-- 未配置 ``PULSAR2_HOME`` 时，自动从 ModelScope（优先）或 HuggingFace/hf-mirror
-  的 ``AXERA-TECH/Pulsar2`` 仓库拉取**最新发布版本**的 ``*_package.tar.gz``，
+- 未配置 ``PULSAR2_HOME`` 时，默认从 ModelScope（优先）或 HuggingFace/hf-mirror
+  的 ``AXERA-TECH/Pulsar2`` 仓库拉取 **8.0** 的 ``*_package.tar.gz``，
   解压到 ``~/.cache/magnetar/pulsar2/<版本>/`` 后直接执行；
 - 任何 ``img:`` / docker 相关输入都会被明确拒绝，绝不回退 Docker。
 
@@ -27,7 +27,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from magnetar.config import MIRROR_DEFAULTS
+from magnetar.config import DEFAULT_PULSAR2_VERSION, MIRROR_DEFAULTS
 from magnetar.errors import MagnetarError
 from magnetar.net_util import MODELSCOPE_API, modelscope_url
 from magnetar.proc_util import run as _run
@@ -73,7 +73,7 @@ def run(cmd, cwd=None, timeout=600, max_tail=None, log_file=None):
 # ─── 版本 / 远端发现 ───
 
 def _version_key(label: str):
-    """解析发布目录版本：7.0-patch1 > 7.0 > 6.0。temp 目录返回 None。"""
+    """解析发布目录版本：8.0 > 7.0-patch1 > 7.0 > 6.0。temp 目录返回 None。"""
     if "temp" in label:
         return None
     m = _VERSION_RE.match(label.strip())
@@ -325,7 +325,7 @@ def _extract_package(archive: Path, home: Path) -> Path:
 def find_pulsar2_home(cfg: dict | None = None) -> Path | None:
     """定位已解压的官方独立安装包目录（含 bin/pulsar2）。
 
-    优先级：PULSAR2_HOME > ~/.cache/magnetar/pulsar2/<版本>/（按版本从新到旧）
+    优先级：PULSAR2_HOME > ~/.cache/magnetar/pulsar2/8.0/（可显式覆盖版本）
     > /opt/pulsar2。只做本地查找，不触发网络下载。
     """
     explicit = _cfg_value(cfg, "PULSAR2_HOME")
@@ -344,16 +344,10 @@ def find_pulsar2_home(cfg: dict | None = None) -> Path | None:
             if d.is_dir() and (d / "bin" / "pulsar2").is_file()
         ]
         if valid:
-            pinned = _cfg_value(cfg, "PULSAR2_VERSION")
-            if pinned:
-                for d in valid:
-                    if d.name == pinned:
-                        return d
-            else:
-                keyed = [(k, d) for d in valid if (k := _version_key(d.name))]
-                if keyed:
-                    return max(keyed, key=lambda c: c[0])[1]
-                return max(valid, key=lambda d: d.stat().st_mtime)
+            pinned = _cfg_value(cfg, "PULSAR2_VERSION") or DEFAULT_PULSAR2_VERSION
+            for d in valid:
+                if d.name == pinned:
+                    return d
     for p in (Path("/opt/pulsar2"),):
         if (p / "bin" / "pulsar2").is_file():
             return p
@@ -366,8 +360,8 @@ def ensure_pulsar2_package(cfg: dict | None = None, *,
     """确保本机有可用 Pulsar2 独立包并返回目录。
 
     - 显式 PULSAR2_HOME 命中直接使用；
-    - 本地缓存已有（PULSAR2_VERSION 指定则按指定版本）直接复用；
-    - 否则自动发现 ModelScope/HF 最新 ``*_package.tar.gz`` 下载解压。
+    - 本地缓存已有指定版本（默认 8.0）直接复用；
+    - 否则自动发现 ModelScope/HF 对应版本 ``*_package.tar.gz`` 下载解压。
     本函数是 Pulsar2 唯一入口：任何情况下都不会回退 Docker。
     """
     explicit = _cfg_value(cfg, "PULSAR2_HOME")
@@ -380,7 +374,8 @@ def ensure_pulsar2_package(cfg: dict | None = None, *,
         if local is not None:
             return local
 
-    pinned = version or _cfg_value(cfg, "PULSAR2_VERSION") or None
+    pinned = (version or _cfg_value(cfg, "PULSAR2_VERSION")
+              or DEFAULT_PULSAR2_VERSION)
     variant = _cfg_value(cfg, "PULSAR2_PACKAGE") or "lite"
     if variant not in ("lite", "full"):
         raise ValueError(f"PULSAR2_PACKAGE 仅支持 lite/full，当前: {variant}")
@@ -421,7 +416,7 @@ def ensure_pulsar2_package(cfg: dict | None = None, *,
 
 
 def resolve_backend(cfg: dict | None = None) -> str:
-    """返回后端句柄 ``pkg:<home>``；缺包自动下载最新 ``*_package.tar.gz``。"""
+    """返回后端句柄 ``pkg:<home>``；缺包自动下载默认 8.0 ``*_package.tar.gz``。"""
     home = ensure_pulsar2_package(cfg)
     return f"pkg:{home}"
 
@@ -442,9 +437,22 @@ def parse_backend(handle: str):
 
 
 def package_label(handle: str) -> str:
-    """返回包的展示标签（版本目录名，如 7.0-patch1）。"""
+    """返回包的展示标签（版本目录名，如 8.0）。"""
     _, name = parse_backend(handle)
     return Path(name).name
+
+
+def require_pulsar2_version(handle: str, minimum: str, *, capability: str) -> None:
+    """识别到包版本低于要求时明确阻断；自定义目录名无法识别时保持兼容。"""
+    current = _version_key(package_label(handle))
+    required = _version_key(minimum)
+    if current is not None and required is not None and current < required:
+        raise MagnetarError(
+            "blocked_pulsar2",
+            f"{capability} 要求 Pulsar2 >= {minimum}，当前独立包为 "
+            f"{package_label(handle)} ({handle})；请运行 ./scripts/install_pulsar2.sh "
+            f"或设置 PULSAR2_VERSION={minimum}",
+        )
 
 
 # ─── 独立包执行 ───
@@ -718,7 +726,7 @@ def _cli_status(args) -> int:
         return 1
     if home is None:
         if not quiet:
-            print("Pulsar2 独立包未安装（运行 ./scripts/install_pulsar2.sh 自动获取最新版）")
+            print("Pulsar2 8.0 独立包未安装（运行 ./scripts/install_pulsar2.sh 自动获取）")
         return 1
     print(f"Pulsar2 独立包: {home}")
     try:
@@ -743,9 +751,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_install = sub.add_parser("install", help="下载/解压最新 *_package.tar.gz")
+    p_install = sub.add_parser("install", help="下载/解压默认 8.0 *_package.tar.gz")
     p_install.add_argument("--version", dest="PULSAR2_VERSION", default=None,
-                           help="固定版本目录（如 7.0-patch1），默认最新发布版")
+                           help="固定版本目录，默认 8.0")
     p_install.add_argument("--package", dest="PULSAR2_PACKAGE",
                            choices=("lite", "full"), default="lite",
                            help="lite=无 GPU 依赖（默认）| full=含 GPU 依赖")

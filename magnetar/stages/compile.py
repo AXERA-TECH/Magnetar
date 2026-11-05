@@ -15,7 +15,8 @@ from pathlib import Path
 
 
 def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
-                  input_dtype: str = "FP32", custom_config: dict | None = None) -> dict:
+                  input_dtype: str = "FP32", custom_config: dict | None = None,
+                  npu_mode: str = "NPU1") -> dict:
     """从 model_meta.json 构建 Pulsar2 编译配置，custom_config 可覆盖任意字段。
 
     Args:
@@ -27,6 +28,8 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
     """
     from magnetar.pulsar2_util import get_pulsar2_proto_enums_cached
 
+    target_hw = target_hw.upper()
+    npu_mode = npu_mode.upper()
     meta = json.loads((task_dir / "export" / "model_meta.json").read_text(encoding="utf-8"))
     enums = get_pulsar2_proto_enums_cached(pulsar_image)
     dt = enums["DataType"]
@@ -93,11 +96,12 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
         "work_dir": ws("compile/work"),
         "model_type": "ONNX",
         "target_hardware": target_hw,
-        "npu_mode": "NPU1",
+        "npu_mode": npu_mode,
         "input_shapes": input_shapes,
         "onnx_opt": {
             "disable_onnx_optimization": False,
-            "enable_onnxsim": False,
+            # Pulsar2 8.0 的 AX8860 快速上手要求先做 onnxslim。
+            "enable_onnxsim": target_hw == "AX8860",
             "model_check": True,
         },
         "quant": {
@@ -116,6 +120,11 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
                 config[k].update(v)
             else:
                 config[k] = v
+
+    from magnetar.pulsar2_ref import validate_hardware_config
+    hardware_errors = validate_hardware_config(config, enums)
+    if hardware_errors:
+        raise ValueError("; ".join(hardware_errors))
 
     return config
 
@@ -192,16 +201,32 @@ def _preflight(task_dir: Path, config: dict, image: str):
 
 def run(task_dir: Path, target_hw: str, pulsar_image: str,
         input_dtype: str = "FP32", custom_config: dict | None = None,
-        skip_validation: bool = False) -> None:
-    from magnetar.pulsar2_util import parse_backend, resolve_backend, run_pulsar2
+        skip_validation: bool = False, npu_mode: str | None = None) -> None:
+    from magnetar.pulsar2_util import (
+        parse_backend,
+        require_pulsar2_version,
+        resolve_backend,
+        run_pulsar2,
+    )
     from magnetar.errors import MagnetarError
     from magnetar.stages.events import log_error
 
     compile_dir = task_dir / "compile"
     compile_dir.mkdir(parents=True, exist_ok=True)
 
+    target_hw = str(target_hw).upper()
     backend = pulsar_image or resolve_backend()
-    config = _build_config(task_dir, target_hw, backend, input_dtype, custom_config)
+    if target_hw == "AX8860":
+        require_pulsar2_version(
+            backend, "8.0", capability=f"AX8860 model compilation ({target_hw})"
+        )
+    if npu_mode is None:
+        from magnetar.config import load_task_config
+        npu_mode = str(load_task_config(task_dir).get("NPU_MODE") or "NPU1")
+    npu_mode = str(npu_mode).upper()
+    config = _build_config(
+        task_dir, target_hw, backend, input_dtype, custom_config, npu_mode
+    )
 
     # 预检（本地 schema + 校准集 + 业务规则）
     if not skip_validation and not os.environ.get("MAGNETAR_SKIP_PREFLIGHT"):
@@ -291,6 +316,7 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
         f"# Compile Report\n\n"
         f"- backend: {pulsar_image}（Pulsar2 独立包，非 Docker）\n"
         f"- target: {target_hw}\n"
+        f"- npu_mode: {config['npu_mode']}\n"
         f"- input: {config['input_shapes']}\n"
         f"- src_dtype: {input_dtype}\n"
         f"- size: {size_kb:.1f} KB\n",

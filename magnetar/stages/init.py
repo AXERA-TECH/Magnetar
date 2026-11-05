@@ -22,6 +22,7 @@ def run(config: dict) -> Path:
         # {config.get('MODEL_NAME', 'Model')} Deployment
         - SOURCE: {config.get('SOURCE', 'N/A')}
         - TARGET_HARDWARE: {config['TARGET_HARDWARE']}
+        - NPU_MODE: {config.get('NPU_MODE', 'NPU1')}
         - STATUS: INIT
         """), encoding="utf-8")
     (task_dir / "analysis.md").write_text(f"Magnetar pipeline started at {datetime.now().isoformat()}\n", encoding="utf-8")

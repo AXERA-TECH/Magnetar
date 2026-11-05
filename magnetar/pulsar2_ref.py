@@ -13,6 +13,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+# Pulsar2 8.0 的 AX8860 支持 NPU1/NPU2/NPU4；其他常用芯片也在此提前报错，
+# 避免 schema 接受枚举后到硬件后端才失败。
+NPU_MODES_BY_HARDWARE = {
+    "AX650": {"NPU1", "NPU2", "NPU3"},
+    "AX630C": {"NPU1", "NPU2"},
+    "AX620E": {"NPU1", "NPU2"},
+    "AX620Q": {"NPU1", "NPU2"},
+    "AX615": {"NPU1", "NPU2"},
+    "AX8860": {"NPU1", "NPU2", "NPU4"},
+}
+
 
 def _parse_enums(text):
     enums = OrderedDict()
@@ -64,7 +75,7 @@ def print_calib_cheatsheet(image_or_enums):
     sections = [
         ("模型类型 (model_type)",      "ModelType",            ""),
         ("目标硬件 (target_hardware)", "HardwareType",        ""),
-        ("NPU 模式 (npu_mode)",       "NPUMode",              "AX650: NPU1/NPU2/NPU3。NPU3=三核"),
+        ("NPU 模式 (npu_mode)",       "NPUMode",              "AX650: NPU1/NPU2/NPU3；AX8860: NPU1/NPU2/NPU4"),
         ("标定方法 (calibration_method)", "QuantMethod",      "KL→平滑分布; MinMax→通用; Percentile→抗outlier; MSE→最精确最慢"),
         ("标定数据格式 (calibration_format)", "DataFormat",   "Numpy(.npy)最常用; Image→视觉; Binary→原始"),
         ("量化数据类型 (data_type)",   "DataType",             "U8/S8=INT8; U16/S16=U16; FP32=不量化"),
@@ -367,7 +378,7 @@ _REF = """{{
 
   "model_type": "ONNX",               // {MODEL_TYPES}
   "target_hardware": "{HW}",          // {HARDWARE_TYPES}
-  "npu_mode": "NPU3",                 // {NPU_MODES}
+  "npu_mode": "NPU3",                 // {NPU_MODES}; AX8860: NPU1/NPU2/NPU4
   "input_shapes": "input:1x3x224x224",       // name:dim1xdim2x...
 
   // ── ONNX 优化 ──
@@ -436,11 +447,35 @@ def generate_reference_config(image_or_enums, target_hardware="AX650"):
 
 # ─── 配置校验 ───
 
+def validate_hardware_config(config: dict, enums: dict) -> list[str]:
+    """校验 target_hardware / npu_mode 枚举及常见芯片组合。"""
+    warnings: list[str] = []
+    target = str(config.get("target_hardware") or "AX650").upper()
+    npu_mode = str(config.get("npu_mode") or "NPU1").upper()
+    hardware_types = enums.get("HardwareType", {})
+    npu_modes = enums.get("NPUMode", {})
+
+    if hardware_types and target not in hardware_types:
+        warnings.append(
+            f"target_hardware '{target}' 不在: {_fmt_enum(enums, 'HardwareType')}"
+        )
+    if npu_modes and npu_mode not in npu_modes:
+        warnings.append(f"npu_mode '{npu_mode}' 不在: {_fmt_enum(enums, 'NPUMode')}")
+
+    allowed = NPU_MODES_BY_HARDWARE.get(target)
+    if allowed and npu_mode not in allowed:
+        warnings.append(
+            f"target_hardware={target} 仅支持 "
+            f"{'/'.join(sorted(allowed))} 编译模式，当前 npu_mode={npu_mode}"
+        )
+    return warnings
+
+
 def validate_config(config: dict, enums: dict) -> list[str]:
     """校验配置字典，返回警告列表（空列表 = 配置通过）。"""
     from magnetar.proto_schema import parse_input_shapes_str
 
-    warnings = []
+    warnings = validate_hardware_config(config, enums)
     input_names = list(parse_input_shapes_str(config.get("input_shapes", "")))
 
     mt = config.get("model_type", "ONNX")

@@ -20,7 +20,7 @@ workflow:
         axmodel）+ AXERA-TECH/ax-llm（axllm 分支）板端运行/服务；通用模型仍走
         ONNX -> pulsar2 build 路径'
       - 'Pulsar2 只使用官方独立安装包（强制非 Docker）：未配置 PULSAR2_HOME 时自动从
-        ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 获取最新发布版
+        ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 获取默认 8.0
         *_package.tar.gz 并解压运行（解压即完整运行环境）'
       - HF-hosted artifacts (model weights / Pulsar2) must first check ModelScope; BSP/runtime 地址按芯片解析自 build_common.sh
         (modelscope_available) and fall back to hf-mirror only when absent
@@ -34,7 +34,7 @@ workflow:
       - onnxruntime for ONNX validation
       - Python SDK with pyaxengine and AxEngineExecutionProvider by default
       - C++ SDK with CMake and direct AX Engine runtime linking
-      - BSP/runtime 与编译器下载地址按芯片来自 ax-pipeline build_common.sh: AX650 (msp_50 + Arm GNU 9.2 aarch64); AX630C / AX620Q（AX620E NPU）(msp_20e + 各自编译器)
+      - BSP/runtime 与编译器下载地址按芯片来自 ax-pipeline build_common.sh: AX650 (msp_50 + Arm GNU 9.2 aarch64); AX630C / AX620Q（AX620E NPU）(msp_20e + 各自编译器); AX8860 模型编译由 Pulsar2 8.0 支持，BSP 缺失时仅降级 C++ SDK
       security:
       - do not modify source model repositories
       - do not guess private credentials
@@ -106,7 +106,7 @@ workflow:
     - The Arm URL supplied by the user is the C++ cross-compilation toolchain source, not a Pulsar2 distribution.
     - 'Pulsar2 由独立安装包提供（ax_pulsar2_*_package.tar.gz，解压即完整运行环境）：
       用户 PULSAR2_HOME / 本地缓存 ~/.cache/magnetar/pulsar2/<版本>/，或自动从
-      ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 拉取最新发布版。
+      ModelScope（优先）/ HuggingFace hf-mirror 的 AXERA-TECH/Pulsar2 拉取默认 8.0。
       不使用 Docker，不存在 Docker 兜底路径。'
     - uv is required for every task virtual environment; missing uv blocks the workflow instead of falling back to venv, virtualenv,
       or conda.
@@ -150,7 +150,7 @@ workflow:
     - network
     required: true
   - id: cxx_toolchain
-    purpose: Build and validate C++ SDK with chip-specific BSP/runtime + compiler from build_common.sh (AX650 / AX630C / AX620Q)
+    purpose: Build and validate C++ SDK with chip-specific BSP/runtime + compiler from build_common.sh (AX650 / AX630C / AX620Q; AX8860 when available)
     source: install
     skill_path: .codex/skills/magnetar/hidden/toolchain/SKILL.md
     permissions:
@@ -185,7 +185,13 @@ workflow:
     required: true
     source: user
     validation:
-    - AX650, AX620E, or another Pulsar2-supported AX target confirmed by user
+    - AX650, AX630C, AX620E, AX620Q, AX8860, or another Pulsar2-supported AX target
+  - id: NPU_MODE
+    type: text
+    required: false
+    source: user
+    validation:
+    - '默认 NPU1；AX8860 可选 NPU1 / NPU2 / NPU4'
   - id: MODEL_NAME
     type: text
     required: false
@@ -233,13 +239,13 @@ workflow:
     required: false
     source: user
     validation:
-    - 已解压的 Pulsar2 独立包目录（含 bin/pulsar2；缺省时 TOOLCHAIN 自动获取最新 *_package.tar.gz）
+    - 已解压的 Pulsar2 独立包目录（含 bin/pulsar2；缺省时 TOOLCHAIN 自动获取 8.0 *_package.tar.gz）
   - id: PULSAR2_VERSION
     type: text
     required: false
     source: user
     validation:
-    - 固定 Pulsar2 版本目录（如 7.0-patch1；留空自动选最新发布版）
+    - 固定 Pulsar2 版本目录（默认 8.0；可显式覆盖）
   - id: PULSAR2_PACKAGE
     type: text
     required: false
@@ -549,6 +555,7 @@ workflow:
     - TASK_DIR
     - MODEL_NAME
     - TARGET_HARDWARE
+    - NPU_MODE
     - acquire_manifest
     - uv
     outputs:
@@ -650,7 +657,7 @@ workflow:
   - id: toolchain
     kind: agent
     skill: .codex/skills/magnetar/hidden/toolchain/SKILL.md
-    description: Verify Pulsar2 and prepare chip-specific C++ BSP/toolchain (下载地址按芯片解析自 ax-pipeline build_common.sh：AX650 / AX630C / AX620Q)；LLM 路由时额外确认 pulsar2 llm_build2 可用（Pulsar2 ≥ 6.0）并准备 ax-llm-build 工具
+    description: Verify Pulsar2 8.0 and prepare chip-specific C++ BSP/toolchain (下载地址按芯片解析自 ax-pipeline build_common.sh：AX650 / AX630C / AX620Q / 可选 AX8860)；LLM 路由时额外确认 pulsar2 llm_build2 可用（Pulsar2 ≥ 6.0）并准备 ax-llm-build 工具
     depends_on:
     - stage_review_export
     parallel_group: null
@@ -661,6 +668,7 @@ workflow:
     - PULSAR2_SOURCE
     - TASK_DIR
     - TARGET_HARDWARE
+    - NPU_MODE
     - CXX_BSP_URL
     - HF_ENDPOINT
     - GH_PROXY
@@ -695,6 +703,7 @@ workflow:
     - model_meta_json
     - calibration_dir
     - TARGET_HARDWARE
+    - NPU_MODE
     - pulsar2_command
     - model_route
     outputs:
@@ -1039,8 +1048,9 @@ workflow:
     - toolchain
     pass_when:
     - 'PULSAR2_HOME 命中，或 ~/.cache/magnetar/pulsar2/<版本>/ 有可用独立包，
-      或已自动获取 ModelScope/HF AXERA-TECH/Pulsar2 最新发布版 *_package.tar.gz
+      或已自动获取 ModelScope/HF AXERA-TECH/Pulsar2 8.0 *_package.tar.gz
       （强制非 Docker，无 Docker 兜底）'
+    - 'TARGET_HARDWARE=AX8860 时 Pulsar2 >= 8.0，且 NPU_MODE 为 NPU1 / NPU2 / NPU4'
     - 'route=llm 时额外要求 pulsar2 llm_build2 可用（Pulsar2 >= 6.0）'
     fail_when:
     - no local Pulsar2 standalone package and ModelScope/HF download/extract failed

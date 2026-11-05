@@ -16,6 +16,7 @@ from magnetar.pulsar2_util import (  # noqa: E402
     extract_pulsar2_proto,
     find_pulsar2_home,
     parse_backend,
+    require_pulsar2_version,
     resolve_backend,
     run_pulsar2,
 )
@@ -100,6 +101,28 @@ class Pulsar2BackendTest(unittest.TestCase):
             pkg = _discover_package({"PULSAR2_SOURCE": "hf"}, None, "lite")
         self.assertEqual(pkg["dir"], "7.0-patch1")
         self.assertNotIn("temp", pkg["dir"])
+
+    def test_local_lookup_defaults_to_8_0(self):
+        from unittest import mock
+        cache = Path(tempfile.mkdtemp(prefix="pulsar2_cache_test_"))
+        for label in ("7.0-patch1", "8.0"):
+            pkg = cache / label
+            (pkg / "bin").mkdir(parents=True)
+            (pkg / "bin" / "pulsar2").touch()
+        with mock.patch.object(pulsar2_util, "PACKAGE_CACHE_ROOT", cache), \
+                mock.patch.dict(os.environ, {"PULSAR2_HOME": ""}):
+            self.assertEqual(find_pulsar2_home(), cache / "8.0")
+
+    def test_require_version_blocks_old_recognized_package(self):
+        from magnetar.errors import MagnetarError
+        require_pulsar2_version("pkg:/tmp/8.0", "8.0", capability="AX8860")
+        with self.assertRaises(MagnetarError) as ctx:
+            require_pulsar2_version(
+                "pkg:/tmp/7.0-patch1", "8.0", capability="AX8860"
+            )
+        self.assertEqual(ctx.exception.code, "blocked_pulsar2")
+        # 用户自建目录无法识别版本时不误拦截。
+        require_pulsar2_version("pkg:/opt/custom-pulsar2", "8.0", capability="AX8860")
 
     def test_run_pulsar2_package_mode(self):
         out = run_pulsar2(

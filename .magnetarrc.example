@@ -12,8 +12,11 @@
 # 模型来源: Git 仓库 | HuggingFace repo | 本地目录 | 单文件路径 | 可下载 URL
 SOURCE=
 
-# 目标芯片: AX650 | AX620E
+# 目标芯片: AX650 | AX630C | AX620E | AX620Q | AX8860
 TARGET_HARDWARE=AX650
+
+# NPU 编译模式。AX8860 支持 NPU1 | NPU2 | NPU4（NPU4=全部 4 核）
+NPU_MODE=NPU1
 
 # ===== 板端验证（可选）=====
 # 留空则跳过 RUNONBOARD 阶段
@@ -56,16 +59,16 @@ ALLOW_EXPLORE=true
 
 # ===== Pulsar2 编译环境（独立包专用，强制不使用 Docker）=====
 #
-# 未指定 PULSAR2_HOME 时，TOOLCHAIN 阶段会自动从 ModelScope（优先）/
-# HuggingFace(hf-mirror) 的 AXERA-TECH/Pulsar2 仓库获取**最新发布版**带
+# 未指定 PULSAR2_HOME 时，TOOLCHAIN 阶段会从 ModelScope（优先）/
+# HuggingFace(hf-mirror) 的 AXERA-TECH/Pulsar2 仓库获取 Pulsar2 8.0 带
 # `_package.tar.gz` 的独立安装包，解压到 ~/.cache/magnetar/pulsar2/<版本>/
 # 后直接运行（解压即完整运行环境）。
 
-# 已解压的独立包目录（含 bin/pulsar2；留空则自动获取最新版）
+# 已解压的独立包目录（含 bin/pulsar2；留空则自动获取 8.0）
 PULSAR2_HOME=
 
-# 固定版本目录（留空=最新发布版；示例: 7.0-patch1）
-# PULSAR2_VERSION=
+# 固定版本目录（默认 8.0；如需复现旧任务可显式覆盖，如 7.0-patch1）
+PULSAR2_VERSION=8.0
 
 # 独立包变体: lite（无 GPU 依赖，默认）| full（含 GPU 依赖）
 # PULSAR2_PACKAGE=lite
@@ -85,7 +88,8 @@ PULSAR2_HOME=
 # MAGNETAR_BSP_HOME=
 
 # BSP/runtime 下载地址（默认按芯片解析 ax-pipeline build_common.sh 的
-# MSP_URL_DEFAULT：AX650 msp_50；AX630C / AX620Q（AX620E NPU）msp_20e。留空用默认）
+# MSP_URL_DEFAULT：AX650 msp_50；AX630C / AX620Q（AX620E NPU）msp_20e。
+# AX8860 是否下载 BSP 以 build_common.sh 为准；缺失不阻塞模型编译。留空用默认）
 # CXX_BSP_URL=
 
 # 交叉编译器下载地址（默认按芯片取 build_common.sh 的 TOOLCHAIN_URL_DEFAULT：
