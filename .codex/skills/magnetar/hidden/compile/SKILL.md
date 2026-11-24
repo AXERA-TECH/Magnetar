@@ -15,6 +15,9 @@ description: Hidden stage for magnetar. Compile static ONNX to AXMODEL with Puls
 - 校准/输入格式先查 `docs/input-format-cheatsheet.md`（`python magnetar/pulsar2_ref.py --cases`），不要试新格式
 - AX8860：要求 Pulsar2 ≥ 8.0；`NPU_MODE` 仅支持 `NPU1/NPU2/NPU4`（默认 NPU1），
   `target_hardware=AX8860`，自动启用 `onnx_opt.enable_onnxsim=true`（onnxslim）
+- Pulsar2 8.0 深层 DiT 若 SIMULATE 发现主输入几乎不影响输出，先用
+  `PULSAR2_QUANT_ALL_U16=true` 重编（activation 全 U16、权重 S8），
+  详见 `issues/015_pulsar2_8_dit_input_fold.md`
 
 ## LLM 分支（model_route=llm）
 

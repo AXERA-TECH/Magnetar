@@ -15,6 +15,7 @@
 | 012_neutts2e_llmbuild_head_dim_rtf.md | NeuTTS-2E | COMPILE/RUN | llm_build head_dim 断言 + host-KV RTF 上限 |
 | 013_moss-tts-realtime_ax650_pipeline_pitfalls.md | MOSS-TTS-Realtime | 全流程 | 部署全流程踩坑记录 |
 | 014_pulsar2_sentinel_h0007_license.md | Pulsar2 | COMPILE | Sentinel H0007 授权错误自愈方案 |
+| 015_pulsar2_8_dit_input_fold.md | GPT-SoVITS CFM DiT | SIMULATE | U8 大动态范围导致输入失效；全 U16 activation 已板测通过 |
 | diarizen_pipeline_issues.md | DiariZen | EXPORT | opset17 LayerNormalization 导出失败 |
 | kokoro_pipeline_issues.md | kokoro | COMPILE | Pulsar2/PPQ 不支持 SequenceEmpty |
 | melotts_pipeline_issues.md | MeloTTS | COMPILE | AX650 backend AxClip S32 failure |
@@ -24,6 +25,8 @@
 ## 常见匹配建议
 
 - TTS 类模型 COMPILE 失败 → 先看 001/008/009/010/011/012
+- 多输入 DiT/TTS 的 AXMODEL 输出与主输入几乎无关、real-vs-zero cosine≈1
+  → 先看 015（全 U16 activation + 输入敏感性 gate）
 - 自回归/类 LLM 模型（Qwen/Llama/MiniCPM/GPT、含 LLM 骨干的 TTS）→ 先走 ax-llm
   路由（`magnetar.stages.llm.classify` → `pulsar2 llm_build2` → axllm），
   COMPILE 失败参考 012（llm_build head_dim 断言）与 013（MOSS-TTS 全流程）

@@ -13,15 +13,28 @@ v3:
 import json, os, re, sys
 from pathlib import Path
 
+# 已验证的深层 DiT U16 规避集：U8 activation 会在大动态范围段丢掉 x 分支。
+DIT_U16_ACTIVATION_OPS = (
+    "Add", "Concat", "Conv", "Cos", "Div", "Erf", "Gemm", "Greater",
+    "LayerNormalization", "MatMul", "Mul", "Neg", "Pow", "ReduceL2",
+    "ReduceMean", "Reshape", "Sigmoid", "Sin", "Slice", "Softmax",
+    "Softplus", "Split", "Squeeze", "Tanh", "Transpose", "Unsqueeze",
+    "Where",
+)
+
 
 def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
                   input_dtype: str = "FP32", custom_config: dict | None = None,
-                  npu_mode: str = "NPU1") -> dict:
+                  npu_mode: str = "NPU1",
+                  quant_all_u16: bool = False) -> dict:
     """从 model_meta.json 构建 Pulsar2 编译配置，custom_config 可覆盖任意字段。
 
     Args:
         input_dtype: Pulsar2 proto DataType 名 (FP32/U8/S8/FP16...)
         custom_config: 可选的用户覆盖配置 dict，顶级 key 直接合并
+        quant_all_u16: 将全部 activation 算子设为 U16、权重保持 S8。
+            Pulsar2 8.0 深层 DiT U8 activation 动态范围过大导致输入失效的
+            已验证规避项；默认保持 INT8/U8。
 
     多输入模型：每个输入独立 input_configs + input_processors，
     校准包路径统一为 <TASK_DIR>/export/calib_data/<输入名>.tar.gz。
@@ -89,6 +102,22 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
             ip.update({"tensor_format": tensor_format, "src_format": src_format})
         input_processors.append(ip)
 
+    quant_config = {
+        "input_configs": input_configs,
+        "calibration_method": "MinMax",
+        "precision_analysis": True,
+        "precision_analysis_method": "EndToEnd",
+        "highest_mix_precision": False,
+    }
+    if quant_all_u16:
+        # 只在显式命中大动态范围 DiT 时写入，避免普通模型无谓降速。
+        quant_config["layer_configs"] = [{
+            "op_types": list(DIT_U16_ACTIVATION_OPS),
+            "data_type": "U16",
+            "weight_data_type": "S8",
+            "output_data_type": "U16",
+        }]
+
     config = {
         "input": ws("export/model.onnx"),
         "output_dir": ws("compile"),
@@ -104,13 +133,7 @@ def _build_config(task_dir: Path, target_hw: str, pulsar_image: str,
             "enable_onnxsim": target_hw == "AX8860",
             "model_check": True,
         },
-        "quant": {
-            "input_configs": input_configs,
-            "calibration_method": "MinMax",
-            "precision_analysis": True,
-            "precision_analysis_method": "EndToEnd",
-            "highest_mix_precision": False,
-        },
+        "quant": quant_config,
         "input_processors": input_processors,
     }
 
@@ -201,7 +224,8 @@ def _preflight(task_dir: Path, config: dict, image: str):
 
 def run(task_dir: Path, target_hw: str, pulsar_image: str,
         input_dtype: str = "FP32", custom_config: dict | None = None,
-        skip_validation: bool = False, npu_mode: str | None = None) -> None:
+        skip_validation: bool = False, npu_mode: str | None = None,
+        quant_all_u16: bool | None = None) -> None:
     from magnetar.pulsar2_util import (
         parse_backend,
         require_pulsar2_version,
@@ -220,12 +244,28 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
         require_pulsar2_version(
             backend, "8.0", capability=f"AX8860 model compilation ({target_hw})"
         )
+    from magnetar.config import load_task_config
+
+    task_config = load_task_config(task_dir)
     if npu_mode is None:
-        from magnetar.config import load_task_config
-        npu_mode = str(load_task_config(task_dir).get("NPU_MODE") or "NPU1")
+        npu_mode = str(task_config.get("NPU_MODE") or "NPU1")
     npu_mode = str(npu_mode).upper()
+    if quant_all_u16 is None:
+        quant_all_u16 = _config_bool(
+            task_config.get("PULSAR2_QUANT_ALL_U16"), default=False
+        )
+    if quant_all_u16:
+        from magnetar.onnx_graph import add_missing_layernorm_bias
+
+        added = add_missing_layernorm_bias(task_dir / "export" / "model.onnx")
+        if added:
+            print(
+                f"[COMPILE] U16 规避：为 {added} 个 LayerNormalization "
+                "补充零 bias（数学等价）"
+            )
     config = _build_config(
-        task_dir, target_hw, backend, input_dtype, custom_config, npu_mode
+        task_dir, target_hw, backend, input_dtype, custom_config, npu_mode,
+        quant_all_u16=quant_all_u16,
     )
 
     # 预检（本地 schema + 校准集 + 业务规则）
@@ -330,6 +370,15 @@ def run(task_dir: Path, target_hw: str, pulsar_image: str,
         summary=f"COMPILE OK axmodel={size_kb:.1f} KB",
     )
     print(f"[COMPILE] Done. model.axmodel = {size_kb:.1f} KB")
+
+
+def _config_bool(value, default: bool = False) -> bool:
+    """解析 .magnetarrc / 环境变量布尔值。"""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
 def summarize_compile_log(task_dir: Path) -> dict:

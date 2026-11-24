@@ -70,6 +70,11 @@ PULSAR2_HOME=
 # 固定版本目录（默认 8.0；如需复现旧任务可显式覆盖，如 7.0-patch1）
 PULSAR2_VERSION=8.0
 
+# Pulsar2 8.0 深层 DiT / 大动态范围模型的已验证规避项（issues/015）。
+# true 时全部 activation 算子升 U16，权重保持 S8；默认 INT8/U8。
+# 4 个真实样本板测：cosine mean=0.995232、min=0.990757。
+PULSAR2_QUANT_ALL_U16=false
+
 # 独立包变体: lite（无 GPU 依赖，默认）| full（含 GPU 依赖）
 # PULSAR2_PACKAGE=lite
 

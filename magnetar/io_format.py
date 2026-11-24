@@ -10,6 +10,7 @@
 成功案例与官方文档依据见 ``docs/input-format-cheatsheet.md``。
 """
 import io
+from collections.abc import Mapping
 from pathlib import Path
 
 import numpy as np
@@ -35,10 +36,24 @@ def read_pulsar2_run_output(directory, output_name: str, shape) -> np.ndarray:
     return read_raw_float32(directory / f"{output_name}.bin", shape)
 
 
+def write_ax_run_model_inputs(directory, inputs: Mapping[str, np.ndarray]) -> None:
+    """写 ax_run_model 全部输入：每个 tensor 一个 bin，并生成有序 input_list.txt。"""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    if not inputs:
+        raise ValueError("ax_run_model 至少需要一个输入")
+    names = []
+    for input_name, array in inputs.items():
+        write_raw_float32(directory / f"{input_name}.bin", array)
+        names.append(input_name)
+    (directory / "input_list.txt").write_text(
+        "".join(f"{name}.bin\n" for name in names), encoding="utf-8"
+    )
+
+
 def write_ax_run_model_input(directory, input_name: str, array) -> None:
-    """写 ax_run_model 输入：``<input_name>.bin`` + ``input_list.txt``（每行一个 bin 文件名）。"""
-    write_raw_float32(directory / f"{input_name}.bin", array)
-    (directory / "input_list.txt").write_text(f"{input_name}.bin\n", encoding="utf-8")
+    """写单输入 ax_run_model 数据；多输入请用 ``write_ax_run_model_inputs``。"""
+    write_ax_run_model_inputs(directory, {input_name: array})
 
 
 def read_ax_run_model_output(directory, shape) -> np.ndarray:

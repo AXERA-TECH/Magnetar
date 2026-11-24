@@ -9,6 +9,7 @@ MIRROR_DEFAULTS = {
     "PIP_INDEX_URL": "https://mirrors.aliyun.com/pypi/simple/",
 }
 DEFAULT_PULSAR2_VERSION = "8.0"
+OPTIONAL_ENV_KEYS = ("PULSAR2_QUANT_ALL_U16",)
 
 
 def load_config(project_root: Path | None = None) -> dict:
@@ -27,6 +28,8 @@ def load_config(project_root: Path | None = None) -> dict:
             m = re.match(r"^(\w+)\s*=\s*(.*)", line)
             if m: cfg[m.group(1)] = m.group(2).strip()
     for key in cfg:
+        if os.environ.get(key): cfg[key] = os.environ[key]
+    for key in OPTIONAL_ENV_KEYS:
         if os.environ.get(key): cfg[key] = os.environ[key]
     cfg.setdefault("TARGET_HARDWARE", "AX650")
     cfg.setdefault("SDK_LANG", "both")
@@ -59,6 +62,9 @@ def load_task_config(task_dir: Path | str, project_root: Path | None = None) -> 
             snap_cfg = {}
         cfg.update({k: v for k, v in snap_cfg.items() if v not in (None, "")})
     for key in list(cfg):
+        if os.environ.get(key):
+            cfg[key] = os.environ[key]
+    for key in OPTIONAL_ENV_KEYS:
         if os.environ.get(key):
             cfg[key] = os.environ[key]
     cfg.setdefault("TASK_DIR", str(task_dir))

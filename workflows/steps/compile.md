@@ -8,6 +8,9 @@
 - on_failure: rollback → EXPORT（调 ONNX 导出策略；llm 路由调 llm_build2 参数或拆分）
 - 要点：ONNX 必须静态 shape；`highest_mix_precision=false`；U8 校准 `calibration_std=255`；
   日志只取摘要（`summarize_compile_log`）
+- Pulsar2 8.0 深层 DiT 大动态范围 activation：设
+  `PULSAR2_QUANT_ALL_U16=true`（所有 activation U16、权重 S8）；4 个真实样本
+  板测 cosine min=0.990757，详见 `issues/015_pulsar2_8_dit_input_fold.md`
 - AX8860：要求 Pulsar2 ≥ 8.0；`NPU_MODE=NPU1|NPU2|NPU4`（默认 NPU1），
   `target_hardware=AX8860`，并自动启用 `onnx_opt.enable_onnxsim=true`（onnxslim）
 - 预检（v3）：编译前自动跑三重校验，全过才启动编译（独立包/镜像通用）——
